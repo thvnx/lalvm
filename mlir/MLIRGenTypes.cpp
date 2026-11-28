@@ -116,7 +116,7 @@ bool MLIRGenImpl::isSupportedTypeDecl(ada_node &decl) {
          libadalang::isArrayTypeDecl(canon.value());
 }
 
-llvm::FailureOr<std::string>
+mlir::FailureOr<std::string>
 MLIRGenImpl::resolveTypeDeclName(ada_node &type_decl, bool external) {
   ada_node nameNode;
   if (!ada_base_type_decl_f_name(&type_decl, &nameNode) ||

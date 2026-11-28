@@ -507,7 +507,7 @@ private:
 
   /// Build a type declaration's unique dialect symbol (see declareSymbol).
   /// Emits a diagnostic and fails when the declaration has no name.
-  llvm::FailureOr<std::string> resolveTypeDeclName(ada_node &type_decl,
+  mlir::FailureOr<std::string> resolveTypeDeclName(ada_node &type_decl,
                                                    bool external);
 
   /// The `type_info` of a subtype of `baseOp` constrained to `[lo, hi]`
