@@ -779,12 +779,8 @@ private:
   /// Emit a return operation or a failure if any generation fails.
   mlir::LogicalResult mlirGenReturn(ada_node &return_stmt);
 
-  /// `value` as a type info bound or modulus (see
-  /// `mlir::ada::minimalWidthIntAttr`).
-  mlir::IntegerAttr minimalWidthIntAttr(const llvm::APInt &value);
-
-  /// One range bound as type info metadata: minimalWidthIntAttr of its
-  /// static value, or UnitAttr (`?`) when it is missing or not static.
+  /// One range bound as type info metadata. Use the smallest signed width
+  /// for a static value, or UnitAttr (`?`) for a missing or dynamic bound.
   mlir::Attribute rangeBoundAttr(ada_node &bound);
 
   /// Evaluate the decimal digits of a floating-point type declaration

@@ -145,7 +145,8 @@ mlir::Attribute MLIRGenImpl::subtypeInfo(mlir::ada::TypeOp baseOp, ada_node lo,
     };
     auto boundAttr = [&](ada_node &bound) -> mlir::Attribute {
       if (std::optional<int64_t> rep = repOf(bound))
-        return minimalWidthIntAttr(llvm::APInt(64, *rep, /*isSigned=*/true));
+        return mlir::ada::minimalWidthIntAttr(
+            builder.getContext(), llvm::APInt(64, *rep, /*isSigned=*/true));
       return mlir::UnitAttr::get(builder.getContext());
     };
     return mlir::ada::EnumTypeInfoAttr::get(
@@ -345,7 +346,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumericTypeDecl(ada_node &type_decl,
     if (bits > 32 && !binary)
       return mlir::emitError(loc(expr),
                              "nonbinary modulus exceeds limit (2 ** 32 - 1)");
-    modulus = minimalWidthIntAttr(*modulusAP);
+    modulus = mlir::ada::minimalWidthIntAttr(builder.getContext(), *modulusAP);
     // Width holds 0 .. modulus-1, byte-rounded to a power of two (at most
     // i128, see above).
     unsigned need = modulusAP->ceilLogBase2();
@@ -378,8 +379,8 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumericTypeDecl(ada_node &type_decl,
       // Libadalang's root_integer range is a placeholder, like
       // universal_integer.
       auto [lo, hi] = getRuntimeIntegerBounds();
-      lower = minimalWidthIntAttr(lo);
-      upper = minimalWidthIntAttr(hi);
+      lower = mlir::ada::minimalWidthIntAttr(builder.getContext(), lo);
+      upper = mlir::ada::minimalWidthIntAttr(builder.getContext(), hi);
     } else if (!libadalang::isUniversalTypeDecl(type_decl)) {
       ada_internal_discrete_range range;
       if (ada_base_type_decl_p_discrete_range(&type_decl, &range) &&
@@ -499,8 +500,8 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
                                              {extent.value()});
   // Build the array_info attribute
   auto typeInfo = mlir::ada::ArrayTypeInfoAttr::get(
-      ctx, componentSym, {indexSym}, {minimalWidthIntAttr(*lo)},
-      {minimalWidthIntAttr(*hi)});
+      ctx, componentSym, {indexSym}, {mlir::ada::minimalWidthIntAttr(ctx, *lo)},
+      {mlir::ada::minimalWidthIntAttr(ctx, *hi)});
 
   auto typeOp = mlir::ada::TypeOp::create(builder, location, *typeName,
                                           arrayType, typeInfo,
@@ -571,14 +572,10 @@ mlir::LogicalResult MLIRGenImpl::mlirGenEnumTypeDecl(ada_node &type_decl,
   return mlir::success();
 }
 
-mlir::IntegerAttr MLIRGenImpl::minimalWidthIntAttr(const llvm::APInt &value) {
-  return mlir::ada::minimalWidthIntAttr(builder.getContext(), value);
-}
-
 mlir::Attribute MLIRGenImpl::rangeBoundAttr(ada_node &bound) {
   if (!ada_node_is_null(&bound))
     if (auto value = libadalang::evalExprAsInt(bound))
-      return minimalWidthIntAttr(*value);
+      return mlir::ada::minimalWidthIntAttr(builder.getContext(), *value);
   return mlir::UnitAttr::get(builder.getContext());
 }
 
