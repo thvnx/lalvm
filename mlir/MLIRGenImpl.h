@@ -474,12 +474,6 @@ private:
   /// universal constant. Diagnose evaluation failures at use.
   mlir::LogicalResult mlirGenNumberDecl(ada_node &number_decl);
 
-  /// True if `type_decl` is a character type (@rm{3-5-2}): an enumeration whose
-  /// literals are character literals. Callers use this once per type to choose
-  /// between `enumLiteralRep` and `charLiteralRep` without re-checking each
-  /// literal.
-  static bool isCharacterType(ada_node type_decl);
-
   /// Representation value of an ordinary enum literal: its `p_enum_rep`
   /// (honoring @rm{13-4} representation clauses). Returns nullopt and emits a
   /// diagnostic on failure. For a character type use `charLiteralRep`.

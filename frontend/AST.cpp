@@ -526,6 +526,12 @@ bool libadalang::isEnumTypeDecl(ada_node &typeDecl) {
          result;
 }
 
+bool libadalang::isCharacterType(ada_node &typeDecl) {
+  ada_bool result = false;
+  return ada_base_type_decl_p_is_char_type(&typeDecl, &kNullOrigin, &result) &&
+         result;
+}
+
 bool libadalang::isUniversalTypeDecl(ada_node &typeDecl) {
   // Identify the universal integer/real types by entity identity rather than by
   // name: p_universal_int_type / p_universal_real_type return the Standard

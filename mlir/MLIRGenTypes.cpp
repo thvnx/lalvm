@@ -66,13 +66,6 @@ bool MLIRGenImpl::isModularTypeOp(mlir::ada::TypeOp typeOp) {
   return typeOp && mlir::ada::modulusOfAdaType(typeOp);
 }
 
-bool MLIRGenImpl::isCharacterType(ada_node type_decl) {
-  ada_bool result = false;
-  return ada_base_type_decl_p_is_char_type(&type_decl, &libadalang::kNullOrigin,
-                                           &result) &&
-         result;
-}
-
 std::optional<int64_t> MLIRGenImpl::enumLiteralRep(ada_node &lit,
                                                    mlir::Location location) {
   ada_big_integer bigint;
@@ -537,7 +530,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenEnumTypeDecl(ada_node &type_decl,
   ada_node literals;
   ada_enum_type_def_f_enum_literals(&type_def.value(), &literals);
   unsigned litCount = ada_node_children_count(&literals);
-  bool isChar = isCharacterType(type_decl);
+  bool isChar = libadalang::isCharacterType(type_decl);
 
   llvm::SmallVector<mlir::Attribute> nameAttrs;
   llvm::SmallVector<int64_t> values;
@@ -678,7 +671,7 @@ std::optional<mlir::Type> MLIRGenImpl::getEnumMLIRType(ada_node &canon_type,
   ada_node literals;
   ada_enum_type_def_f_enum_literals(&type_def.value(), &literals);
   unsigned count = ada_node_children_count(&literals);
-  bool isChar = isCharacterType(canon_type);
+  bool isChar = libadalang::isCharacterType(canon_type);
   int64_t minRep = 0, maxRep = 0;
   for (unsigned i = 0; i < count; ++i) {
     ada_node lit;

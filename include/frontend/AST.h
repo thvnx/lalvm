@@ -148,6 +148,8 @@ constexpr llvm::StringLiteral kUniversalRealTypeName = "universal_real_type_";
 /// Whether `node` is a type or subtype declaration.
 bool isBaseTypeDecl(ada_node &node);
 bool isEnumTypeDecl(ada_node &typeDecl);
+/// Whether `typeDecl` is a character type (@rm{3-5-2}).
+bool isCharacterType(ada_node &typeDecl);
 bool isUniversalTypeDecl(ada_node &typeDecl);
 bool isRootIntegerTypeDecl(ada_node &typeDecl);
 bool isRealTypeDecl(ada_node &typeDecl);
