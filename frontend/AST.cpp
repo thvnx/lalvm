@@ -637,6 +637,13 @@ std::optional<ada_node> libadalang::canonicalType(ada_node &typeDecl) {
   return std::nullopt;
 }
 
+std::optional<ada_node> libadalang::standardBooleanType(ada_node &node) {
+  ada_node type = {};
+  if (ada_ada_node_p_bool_type(&node, &type) && !ada_node_is_null(&type))
+    return type;
+  return std::nullopt;
+}
+
 std::optional<ada_node> libadalang::expressionType(ada_node &expr) {
   ada_node type = {};
   if (ada_expr_p_expression_type(&expr, &type) && !ada_node_is_null(&type))

@@ -1027,10 +1027,12 @@ mlir::Value MLIRGenImpl::visit_expr(ada_node &expr) {
 
 mlir::Value MLIRGenImpl::synthesizeBooleanTrue(ada_node &context_node,
                                                mlir::Location location) {
-  ada_node bool_decl = resolveBooleanTypeDecl(context_node, location);
-  if (ada_node_is_null(&bool_decl))
+  auto boolDecl = libadalang::standardBooleanType(context_node);
+  if (!boolDecl) {
+    mlir::emitError(location, "failed to resolve Boolean type");
     return nullptr;
-  auto typeOp = lookupOrEmitTypeOp(bool_decl);
+  }
+  auto typeOp = lookupOrEmitTypeOp(boolDecl.value());
   if (mlir::failed(typeOp))
     return nullptr;
   auto enumInfo = mlir::dyn_cast_or_null<mlir::ada::EnumTypeInfoAttr>(
@@ -1044,7 +1046,7 @@ mlir::Value MLIRGenImpl::synthesizeBooleanTrue(ada_node &context_node,
     mlir::emitError(location, "Boolean type has no 'true' enum literal");
     return nullptr;
   }
-  mlir::ada::QualType boolType = getAdaQualType(bool_decl, location);
+  mlir::ada::QualType boolType = getAdaQualType(boolDecl.value(), location);
   if (!boolType)
     return nullptr;
   auto intType = mlir::cast<mlir::IntegerType>(boolType.getMlirType());

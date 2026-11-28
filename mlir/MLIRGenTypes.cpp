@@ -571,17 +571,6 @@ mlir::LogicalResult MLIRGenImpl::mlirGenEnumTypeDecl(ada_node &type_decl,
   return mlir::success();
 }
 
-ada_node MLIRGenImpl::resolveBooleanTypeDecl(ada_node &node,
-                                             mlir::Location location) {
-  ada_node bool_decl;
-  if (!ada_ada_node_p_bool_type(&node, &bool_decl) ||
-      ada_node_is_null(&bool_decl)) {
-    mlir::emitError(location, "failed to resolve Boolean type");
-    return {};
-  }
-  return bool_decl;
-}
-
 mlir::IntegerAttr MLIRGenImpl::minimalWidthIntAttr(const llvm::APInt &value) {
   return mlir::ada::minimalWidthIntAttr(builder.getContext(), value);
 }

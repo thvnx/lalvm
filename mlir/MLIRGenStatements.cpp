@@ -321,10 +321,11 @@ mlir::LogicalResult MLIRGenImpl::mlirGenForLoop(ada_node &loopNode,
                            "supported");
 
   // Boolean result type for the range guard and the pre-step bound test.
-  ada_node boolDecl = resolveBooleanTypeDecl(loopNode, loc(loopNode));
-  if (ada_node_is_null(&boolDecl))
-    return mlir::failure();
-  mlir::ada::QualType boolType = getAdaQualType(boolDecl, loc(loopNode));
+  auto boolDecl = libadalang::standardBooleanType(loopNode);
+  if (!boolDecl)
+    return mlir::emitError(loc(loopNode), "failed to resolve Boolean type");
+  mlir::ada::QualType boolType =
+      getAdaQualType(boolDecl.value(), loc(loopNode));
   if (!boolType)
     return mlir::failure();
 

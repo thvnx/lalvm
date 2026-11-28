@@ -719,18 +719,10 @@ private:
   /// when C` branches to the merge when C holds, else continues the body.
   mlir::LogicalResult mlirGenExit(ada_node &exit_stmt);
 
-  /// Resolve the Boolean type declaration in scope of `node` via `p_bool_type`
-  /// (the carrier for synthesized Booleans and comparison results). Emits a
-  /// diagnostic and returns a null node on failure.
-  ada_node resolveBooleanTypeDecl(ada_node &node, mlir::Location location);
-
-  /// Synthesize an `ada.constant` for Boolean `True`. The Boolean type is
-  /// resolved with `p_bool_type`; the literal's value is read from the
-  /// `enum_info` metadata on the resolved `ada.type` (`enumRep`), keeping the
-  /// rep mapping single-sourced rather than hardcoding 1.
+  /// Synthesize an `ada.constant` for Boolean `True` using the representation
+  /// value from the `enum_info` metadata of Standard.Boolean.
   ///
-  /// @param context_node Any node, used to reach the analysis unit for the
-  ///                     static `p_bool_type` query.
+  /// @param context_node A node in the current Libadalang analysis context.
   /// @param location     MLIR location for the constant and diagnostics.
   mlir::Value synthesizeBooleanTrue(ada_node &context_node,
                                     mlir::Location location);

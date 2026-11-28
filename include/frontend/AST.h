@@ -172,6 +172,10 @@ std::optional<ada_node> baseType(ada_node &typeDecl);
 /// base type), or `std::nullopt` when resolution fails.
 std::optional<ada_node> canonicalType(ada_node &typeDecl);
 
+/// Return Standard.Boolean in the analysis context of `node`, or
+/// std::nullopt if unavailable.
+std::optional<ada_node> standardBooleanType(ada_node &node);
+
 /// Return the type declaration of `expr`, or std::nullopt when resolution fails
 /// or finds nothing.
 std::optional<ada_node> expressionType(ada_node &expr);
