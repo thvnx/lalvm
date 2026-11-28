@@ -311,14 +311,14 @@ mlir::LogicalResult MLIRGenImpl::mlirGenForLoop(ada_node &loopNode,
   // Reject non-integer ranges: an enumeration or real range would step and
   // compare on the representation (wrong for a non-contiguous enumeration).
   // Integer and modular types carry an `IntegerTypeInfoAttr`; others do not.
-  if (mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(typeDecl, loc(loopNode)))
-    if (!mlir::isa_and_nonnull<mlir::ada::IntegerTypeInfoAttr>(
-            typeOp.getTypeInfoAttr())) {
-      mlir::emitError(loc(loopNode),
-                      "`for` loop over a non-integer range is not yet "
-                      "supported");
-      return mlir::failure();
-    }
+  auto typeOp = lookupOrEmitTypeOp(typeDecl);
+  if (mlir::failed(typeOp))
+    return mlir::failure();
+  if (!mlir::isa_and_nonnull<mlir::ada::IntegerTypeInfoAttr>(
+          typeOp.value().getTypeInfoAttr()))
+    return mlir::emitError(loc(loopNode),
+                           "`for` loop over a non-integer range is not yet "
+                           "supported");
 
   // Boolean result type for the range guard and the pre-step bound test.
   ada_node boolDecl = resolveBooleanTypeDecl(loopNode, loc(loopNode));

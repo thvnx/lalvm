@@ -306,7 +306,7 @@ private:
   /// Static integer bounds of a subtype, including inherited bounds, or
   /// nullopt when unavailable. APSInts preserve the bounds at any width.
   std::optional<std::pair<llvm::APSInt, llvm::APSInt>>
-  subtypeStaticBounds(ada_node &type_decl, mlir::Location location);
+  subtypeStaticBounds(mlir::ada::TypeOp typeOp);
 
   /// A static value outside the base range of its type is illegal
   /// (@rm{4-9}(35)): emit the two errors and return true.
@@ -378,14 +378,9 @@ private:
   /// module level if not yet present in `typeDecls` (used for predefined and
   /// external types such as `Boolean`).
   ///
-  /// @param type_decl  A `BaseTypeDecl` LAL node. If null or not a type decl,
-  ///                   returns null without emitting a diagnostic.
-  /// @param location   MLIR location used for any diagnostic emitted during
-  ///                   lazy emission.
-  /// @return           The `ada.type` op, or null if the type is unsupported or
-  ///                   an error occurred during emission.
-  mlir::ada::TypeOp lookupOrEmitTypeOp(ada_node &type_decl,
-                                       mlir::Location location);
+  /// Returns failure for an invalid declaration or failed emission.
+  /// Type generation may diagnose errors in the declaration.
+  mlir::FailureOr<mlir::ada::TypeOp> lookupOrEmitTypeOp(ada_node &type_decl);
 
   /// Whether `typeOp` is a modular type or a subtype of one (@rm{3-5-4}).
   bool isModularTypeOp(mlir::ada::TypeOp typeOp);

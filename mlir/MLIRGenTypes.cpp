@@ -12,10 +12,7 @@ namespace libadalang = frontend::libadalang;
 namespace lalvm::mlirgen {
 
 std::optional<std::pair<llvm::APSInt, llvm::APSInt>>
-MLIRGenImpl::subtypeStaticBounds(ada_node &type_decl, mlir::Location location) {
-  mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(type_decl, location);
-  if (!typeOp)
-    return std::nullopt;
+MLIRGenImpl::subtypeStaticBounds(mlir::ada::TypeOp typeOp) {
   auto info = mlir::ada::intTypeInfoOfAdaType(
       typeOp, mlir::FlatSymbolRefAttr::get(typeOp.getSymNameAttr()));
   if (!info)
@@ -35,12 +32,10 @@ mlir::ada::QualType MLIRGenImpl::getAdaQualType(ada_node &type_decl,
   mlir::Type mlirType = getMLIRTypeFromDecl(type_decl, location);
   if (!mlirType)
     return {};
-  mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(type_decl, location);
-  if (!typeOp) {
-    mlir::emitError(location, "ada.type not emitted for this type");
+  auto typeOp = lookupOrEmitTypeOp(type_decl);
+  if (mlir::failed(typeOp))
     return {};
-  }
-  return qualTypeFor(typeOp, mlirType);
+  return qualTypeFor(typeOp.value(), mlirType);
 }
 
 mlir::ada::QualType MLIRGenImpl::getAdaQualType(ada_node &type_expr) {
@@ -52,21 +47,17 @@ mlir::ada::QualType MLIRGenImpl::getAdaQualType(ada_node &type_expr) {
   return getAdaQualType(type_decl.value(), loc(type_expr));
 }
 
-mlir::ada::TypeOp MLIRGenImpl::lookupOrEmitTypeOp(ada_node &type_decl,
-                                                  mlir::Location location) {
+mlir::FailureOr<mlir::ada::TypeOp>
+MLIRGenImpl::lookupOrEmitTypeOp(ada_node &type_decl) {
   if (ada_node_is_null(&type_decl) || !libadalang::isBaseTypeDecl(type_decl))
-    return {};
+    return mlir::failure();
   auto it = typeDecls.find(type_decl.node);
   if (it == typeDecls.end()) {
     mlir::OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToStart(adaModule.getBody());
     if (mlir::failed(mlirGenTypeDecl(type_decl, /*external=*/true)))
-      return {};
+      return mlir::failure();
     it = typeDecls.find(type_decl.node);
-    if (it == typeDecls.end()) {
-      mlir::emitError(location, "ada.type not found for type");
-      return {};
-    }
   }
   return it->second;
 }
@@ -210,8 +201,8 @@ mlir::ada::TypeOp MLIRGenImpl::emitAnonymousSubtype(ada_node &id,
                                                     ada_node &markDecl,
                                                     ada_node lo, ada_node hi,
                                                     mlir::Location location) {
-  auto parent = lookupOrEmitTypeOp(markDecl, location);
-  if (!parent)
+  auto parent = lookupOrEmitTypeOp(markDecl);
+  if (mlir::failed(parent))
     return {};
 
   std::string name = makeUniqueInScope(mlir::ada::kAnonymousTypePrefix.str() +
@@ -224,7 +215,7 @@ mlir::ada::TypeOp MLIRGenImpl::emitAnonymousSubtype(ada_node &id,
       builder.setInsertionPointToEnd(currentDeclsBlock);
     else
       builder.setInsertionPointToStart(adaModule.getBody());
-    typeOp = createSubtypeOp(name, parent, lo, hi, location);
+    typeOp = createSubtypeOp(name, parent.value(), lo, hi, location);
   }
   elaborateDynamicRange(typeOp, lo, hi, location);
   return typeOp;
@@ -237,8 +228,8 @@ mlir::LogicalResult MLIRGenImpl::mlirGenSubtypeDecl(ada_node &type_decl,
   if (!canon)
     return mlir::emitError(location,
                            "failed to resolve the subtype's base type");
-  mlir::ada::TypeOp baseOp = lookupOrEmitTypeOp(canon.value(), location);
-  if (!baseOp)
+  auto baseOp = lookupOrEmitTypeOp(canon.value());
+  if (mlir::failed(baseOp))
     return mlir::failure();
 
   auto typeName = resolveTypeDeclName(type_decl, external);
@@ -256,15 +247,17 @@ mlir::LogicalResult MLIRGenImpl::mlirGenSubtypeDecl(ada_node &type_decl,
     hi = range.high_bound;
   }
 
-  auto parent = baseOp;
+  auto parent = baseOp.value();
   ada_node markName{};
   if (ada_subtype_indication_f_name(&indication, &markName) &&
       ada_node_kind(&markName) != ada_attribute_ref) {
     auto mark = libadalang::designatedTypeDecl(indication);
-    parent =
-        mark ? lookupOrEmitTypeOp(mark.value(), location) : mlir::ada::TypeOp{};
-    if (!parent)
+    if (!mark)
       return mlir::emitError(location, "failed to resolve subtype mark");
+    auto markOp = lookupOrEmitTypeOp(mark.value());
+    if (mlir::failed(markOp))
+      return mlir::failure();
+    parent = markOp.value();
   }
   auto typeOp = createSubtypeOp(*typeName, parent, lo, hi, location);
   typeDecls[type_decl.node] = typeOp;
@@ -314,12 +307,12 @@ mlir::LogicalResult MLIRGenImpl::mlirGenTypeDecl(ada_node &type_decl,
   auto typeOp = typeDecls.lookup(type_decl.node);
   if (typeOp && ada_node_kind(&type_decl) != ada_subtype_decl) {
     if (auto parentDecl = libadalang::baseType(type_decl)) {
-      auto parent = lookupOrEmitTypeOp(parentDecl.value(), loc(type_decl));
-      if (!parent)
+      auto parent = lookupOrEmitTypeOp(parentDecl.value());
+      if (mlir::failed(parent))
         return mlir::failure();
       typeOp.setKind(mlir::ada::AdaTypeKind::Derived);
       typeOp.setParentAttr(
-          mlir::FlatSymbolRefAttr::get(parent.getSymNameAttr()));
+          mlir::FlatSymbolRefAttr::get(parent.value().getSymNameAttr()));
     }
   }
   if (typeOp && mlir::ada::isNumericMachineType(typeOp.getMlirType()) &&
@@ -452,10 +445,11 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   mlir::Type componentType = getMLIRTypeFromDecl(comp_type, location);
   if (!componentType)
     return mlir::failure();
-  mlir::ada::TypeOp compOp = lookupOrEmitTypeOp(comp_type, location);
-  if (!compOp)
+  auto compOp = lookupOrEmitTypeOp(comp_type);
+  if (mlir::failed(compOp))
     return mlir::failure();
-  auto componentSym = mlir::FlatSymbolRefAttr::get(compOp.getSymNameAttr());
+  auto componentSym =
+      mlir::FlatSymbolRefAttr::get(compOp.value().getSymNameAttr());
 
   // Index type (dim 0).
   ada_node index_type = {};
@@ -467,10 +461,11 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   mlir::Type indexType = getMLIRTypeFromDecl(index_type, location);
   if (!indexType)
     return mlir::failure();
-  mlir::ada::TypeOp indexOp = lookupOrEmitTypeOp(index_type, location);
-  if (!indexOp)
+  auto indexOp = lookupOrEmitTypeOp(index_type);
+  if (mlir::failed(indexOp))
     return mlir::failure();
-  auto indexSym = mlir::FlatSymbolRefAttr::get(indexOp.getSymNameAttr());
+  auto indexSym =
+      mlir::FlatSymbolRefAttr::get(indexOp.value().getSymNameAttr());
 
   // The index bounds live in the ConstraintList, as a BinOp (LO .. HI).
   ada_node constraint_list = {};
@@ -501,7 +496,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   auto indexSubtype = createSubtypeOp(
       makeUniqueInScope(mlir::ada::kAnonymousTypePrefix.str() +
                         mlir::ada::bareName(*typeName).str() + "_index_1"),
-      indexOp, lo_node, hi_node, location);
+      indexOp.value(), lo_node, hi_node, location);
   indexSym = mlir::FlatSymbolRefAttr::get(indexSubtype.getSymNameAttr());
 
   auto *ctx = builder.getContext();
@@ -526,7 +521,8 @@ mlir::LogicalResult MLIRGenImpl::mlirGenEnumTypeDecl(ada_node &type_decl,
   auto location = loc(type_decl);
   auto type_def = libadalang::typeDefOfKind(type_decl, ada_enum_type_def);
   if (!type_def)
-    return mlir::failure();
+    return mlir::emitError(location, "unsupported Ada type declaration: ")
+           << libadalang::image(&type_decl);
 
   // Get the MLIR integer type for this enum.
   mlir::Type mlirType = getMLIRTypeFromDecl(type_decl, location);

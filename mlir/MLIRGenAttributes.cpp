@@ -263,9 +263,12 @@ mlir::Value MLIRGenImpl::mlirGenAttributeRef(ada_node &expr) {
   mlir::ada::QualType type = getAdaQualType(subtype, location);
   if (!type)
     return nullptr;
-  mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(subtype, location);
-  if (name == "pos" || name == "val" || name == "succ" || name == "pred")
-    return mlirGenDiscreteAttribute(expr, subtype, typeOp, args, name);
+  if (name == "pos" || name == "val" || name == "succ" || name == "pred") {
+    auto typeOp = lookupOrEmitTypeOp(subtype);
+    if (mlir::failed(typeOp))
+      return nullptr;
+    return mlirGenDiscreteAttribute(expr, subtype, typeOp.value(), args, name);
+  }
   auto info = mlir::ada::intTypeInfoOfAdaType(
       builder.getInsertionBlock()->getParentOp(), type.getAdaType());
   if (!info) {

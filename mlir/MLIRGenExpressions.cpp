@@ -256,15 +256,15 @@ std::optional<mlir::Value> MLIRGenImpl::tryEmitStaticIntExpr(ada_node &expr) {
   mlir::Location location = loc(expr);
   ada_node type_decl = resolveLiteralType(expr, location);
   if (ada_node_is_null(&type_decl))
-    return std::nullopt;
+    return mlir::Value{};
   // A predefined operator of a type yields that type, free of any subtype
   // constraint (@rm{4-5}): its root type stands for it.
   type_decl = libadalang::canonicalType(type_decl).value_or(type_decl);
-  mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(type_decl, location);
-  if (!typeOp)
-    return std::nullopt;
+  auto typeOp = lookupOrEmitTypeOp(type_decl);
+  if (mlir::failed(typeOp))
+    return mlir::Value{};
   if (!mlir::isa_and_nonnull<mlir::ada::IntegerTypeInfoAttr>(
-          typeOp.getTypeInfoAttr())) {
+          typeOp.value().getTypeInfoAttr())) {
     if (ada_node_kind(&expr) != ada_relation_op)
       return std::nullopt;
     ada_node left{}, right{};
@@ -283,7 +283,7 @@ std::optional<mlir::Value> MLIRGenImpl::tryEmitStaticIntExpr(ada_node &expr) {
   }
   // @todo Libadalang 27 evaluates modular arithmetic without wrapping
   //       (@rm{3-5-4}(19)). Keep it unfolded until the evaluator is fixed.
-  if (isModularTypeOp(typeOp))
+  if (isModularTypeOp(typeOp.value()))
     return std::nullopt;
   // @todo Diagnose all failing static checks (@rm{4-9}). Libadalang 27 cannot
   //       evaluate `mod`, `rem` or division by zero, so emit these normally.
@@ -342,9 +342,11 @@ mlir::Value MLIRGenImpl::mlirGenBinOp(ada_node &binop) {
 
   // Resolve the operation's result type from libadalang.
   ada_node type_decl = resolveLiteralType(binop, loc(binop));
-  mlir::ada::QualType resultType;
-  if (!ada_node_is_null(&type_decl))
-    resultType = getAdaQualType(type_decl, loc(binop));
+  if (ada_node_is_null(&type_decl))
+    return nullptr;
+  auto resultType = getAdaQualType(type_decl, loc(binop));
+  if (!resultType)
+    return nullptr;
 
   // Relational operators (@rm{4-5-2}) yield Boolean. Their operands are
   // values of one type, whatever their subtypes: no conversion.
@@ -366,16 +368,13 @@ mlir::Value MLIRGenImpl::mlirGenBinOp(ada_node &binop) {
   // Integer iff the result type has an `int_info`; modular iff a `base` link
   // carries a modulus (a subtype's own `int_info` has only its range). Floats
   // and enums have no `int_info`, so they are flagged neither.
-  bool isInteger = false, modular = false;
-  if (mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(type_decl, loc(binop)))
-    if (mlir::dyn_cast_or_null<mlir::ada::IntegerTypeInfoAttr>(
-            typeOp.getTypeInfoAttr())) {
-      isInteger = true;
-      modular = isModularTypeOp(typeOp);
-    }
-  return emitBinOp(binop, op, lhs, rhs,
-                   resultType ? mlir::Type(resultType) : lhs.getType(),
-                   isInteger, modular);
+  auto typeOp = lookupOrEmitTypeOp(type_decl);
+  if (mlir::failed(typeOp))
+    return nullptr;
+  bool isInteger = mlir::isa_and_nonnull<mlir::ada::IntegerTypeInfoAttr>(
+      typeOp.value().getTypeInfoAttr());
+  bool modular = isInteger && isModularTypeOp(typeOp.value());
+  return emitBinOp(binop, op, lhs, rhs, resultType, isInteger, modular);
 }
 
 mlir::Value MLIRGenImpl::mlirGenUnOp(ada_node &unop) {
@@ -428,9 +427,12 @@ mlir::Value MLIRGenImpl::mlirGenUnOp(ada_node &unop) {
   // on its base. Libadalang already rejects other operands; this guards the
   // dialect.
   bool boolOrModular = resultType.getMlirType().isInteger(1);
-  if (!boolOrModular)
-    if (mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(type_decl, loc(unop)))
-      boolOrModular = isModularTypeOp(typeOp);
+  if (!boolOrModular) {
+    auto typeOp = lookupOrEmitTypeOp(type_decl);
+    if (mlir::failed(typeOp))
+      return nullptr;
+    boolOrModular = isModularTypeOp(typeOp.value());
+  }
   if (kind == mlir::ada::AdaUnaryOp::Not && !boolOrModular) {
     mlir::emitError(loc(unop),
                     "operator \"not\" requires a Boolean or modular operand");
@@ -567,7 +569,12 @@ ada_node MLIRGenImpl::checkedIntegerBase(const llvm::APSInt &value,
     auto [lo, hi] = getRuntimeIntegerBounds();
     if (diagnoseOutOfBaseRange(value, lo, hi, "root_integer", location))
       return {};
-  } else if (auto b = subtypeStaticBounds(base, location)) {
+    return base;
+  }
+  auto typeOp = lookupOrEmitTypeOp(base);
+  if (mlir::failed(typeOp))
+    return {};
+  if (auto b = subtypeStaticBounds(typeOp.value())) {
     ada_node defName;
     std::string name = ada_basic_decl_p_defining_name(&base, &defName)
                            ? canonicalFqn(defName)
@@ -707,26 +714,27 @@ mlir::Value MLIRGenImpl::mlirGenEnumLit(ada_node &enumLitDecl,
     return nullptr;
   }
 
-  mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(type_decl, location);
-  if (!typeOp)
+  auto typeOp = lookupOrEmitTypeOp(type_decl);
+  if (mlir::failed(typeOp))
     return nullptr;
 
   // Derive the rep value and MLIR type from the ada.type op metadata rather
   // than querying Libadalang again: ada.type is the single source of truth
   // for enum type information within the pipeline.
   auto typeInfo =
-      mlir::cast<mlir::ada::EnumTypeInfoAttr>(typeOp.getTypeInfoAttr());
+      mlir::cast<mlir::ada::EnumTypeInfoAttr>(typeOp.value().getTypeInfoAttr());
   auto value = typeInfo.enumRep(litName);
   if (!value) {
     mlir::emitError(location, "enum literal '")
-        << litName << "' not found in ada.type '" << typeOp.getSymName() << "'";
+        << litName << "' not found in ada.type '" << typeOp.value().getSymName()
+        << "'";
     return nullptr;
   }
-  mlir::Type mlirType = typeOp.getMlirType();
+  mlir::Type mlirType = typeOp.value().getMlirType();
 
   auto attr =
       mlir::IntegerAttr::get(mlir::cast<mlir::IntegerType>(mlirType), *value);
-  auto typedType = qualTypeFor(typeOp, mlirType);
+  auto typedType = qualTypeFor(typeOp.value(), mlirType);
   auto constOp =
       mlir::ada::ConstantOp::create(builder, location, typedType, attr);
   // No NameLoc: an enum literal is not a named object, and naming the
@@ -1022,11 +1030,11 @@ mlir::Value MLIRGenImpl::synthesizeBooleanTrue(ada_node &context_node,
   ada_node bool_decl = resolveBooleanTypeDecl(context_node, location);
   if (ada_node_is_null(&bool_decl))
     return nullptr;
-  mlir::ada::TypeOp typeOp = lookupOrEmitTypeOp(bool_decl, location);
-  if (!typeOp)
+  auto typeOp = lookupOrEmitTypeOp(bool_decl);
+  if (mlir::failed(typeOp))
     return nullptr;
   auto enumInfo = mlir::dyn_cast_or_null<mlir::ada::EnumTypeInfoAttr>(
-      typeOp.getTypeInfoAttr());
+      typeOp.value().getTypeInfoAttr());
   if (!enumInfo) {
     mlir::emitError(location, "Boolean type missing enum metadata");
     return nullptr;

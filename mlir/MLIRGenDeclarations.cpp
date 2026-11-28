@@ -204,13 +204,14 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumberDecl(ada_node &number_decl) {
   case UniversalKind::Int: {
     integer = libadalang::evalExprAsInt(expr);
     if (integer) {
-      typeOp = lookupOrEmitTypeOp(exprType.value(), loc(number_decl));
-      if (typeOp) {
-        auto intType = mlir::cast<mlir::IntegerType>(typeOp.getMlirType());
-        if (integer->getSignificantBits() <= intType.getWidth())
-          constAttr = mlir::IntegerAttr::get(
-              intType, integer->sextOrTrunc(intType.getWidth()));
-      }
+      auto emitted = lookupOrEmitTypeOp(exprType.value());
+      if (mlir::failed(emitted))
+        return mlir::failure();
+      typeOp = emitted.value();
+      auto intType = mlir::cast<mlir::IntegerType>(typeOp.getMlirType());
+      if (integer->getSignificantBits() <= intType.getWidth())
+        constAttr = mlir::IntegerAttr::get(
+            intType, integer->sextOrTrunc(intType.getWidth()));
     }
     break;
   }
@@ -230,10 +231,12 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumberDecl(ada_node &number_decl) {
     if (ada_node_kind(&literal) == ada_real_literal) {
       auto value = evalRealLiteral(literal);
       if (value) {
-        typeOp = lookupOrEmitTypeOp(exprType.value(), loc(number_decl));
-        if (typeOp)
-          constAttr = mlir::FloatAttr::get(
-              mlir::cast<mlir::FloatType>(typeOp.getMlirType()), *value);
+        auto emitted = lookupOrEmitTypeOp(exprType.value());
+        if (mlir::failed(emitted))
+          return mlir::failure();
+        typeOp = emitted.value();
+        constAttr = mlir::FloatAttr::get(
+            mlir::cast<mlir::FloatType>(typeOp.getMlirType()), *value);
       }
     }
     break;
