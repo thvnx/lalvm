@@ -210,6 +210,8 @@ static int applyLoweringPasses(mlir::MLIRContext &context,
   if (optLevel >= 1) {
     adaLoweringPm.addPass(mlir::createMem2Reg());
     adaLoweringPm.addPass(mlir::createCanonicalizerPass());
+    // Run CSE after hoisting so it cannot introduce new captures.
+    adaLoweringPm.addPass(mlir::createCSEPass());
   }
   adaLoweringPm.addPass(mlir::ada::createLowerAdaReferencesPass());
   if (int error = runPassManager(adaLoweringPm, module, timing))
