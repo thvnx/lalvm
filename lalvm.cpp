@@ -32,7 +32,6 @@
 #include "mlir/Transforms/Passes.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/CommandFlags.h"
-#include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/CodeGen.h"
@@ -261,6 +260,18 @@ static int emitLLVMIR(mlir::MLIRContext &context, mlir::ModuleOp module,
   mlir::registerLLVMDialectTranslation(context);
   mlir::ada::registerAdaDialectTranslation(context);
 
+  auto builder = mlir::OpBuilder::atBlockEnd(module.getBody());
+  auto addMetadata = [&](llvm::StringRef name, llvm::StringRef value) {
+    auto string =
+        mlir::LLVM::MDStringAttr::get(&context, builder.getStringAttr(value));
+    auto node = mlir::LLVM::MDNodeAttr::get(&context, {string});
+    mlir::LLVM::NamedMetadataOp::create(builder, module.getLoc(), name,
+                                        builder.getArrayAttr({node}));
+  };
+  addMetadata("llvm.ident", lalvm::version());
+  if (recordCommandLine)
+    addMetadata("llvm.commandline", commandLine);
+
   // Convert the module to LLVM IR in a new LLVM IR context.
   llvm::LLVMContext llvmContext;
   auto llvmModule = mlir::translateModuleToLLVMIR(module, llvmContext);
@@ -271,21 +282,6 @@ static int emitLLVMIR(mlir::MLIRContext &context, mlir::ModuleOp module,
 
   llvmModule->setModuleIdentifier(llvm::sys::path::filename(inputFilename));
   llvmModule->setSourceFileName(inputFilename);
-
-  // Stamp the compiler identity into `llvm.ident` (it lands in the object's
-  // `.comment` section), mirroring how clang and GNAT record their version.
-  llvm::NamedMDNode *ident = llvmModule->getOrInsertNamedMetadata("llvm.ident");
-  ident->addOperand(llvm::MDNode::get(
-      llvmContext, llvm::MDString::get(llvmContext, lalvm::version())));
-
-  // Under -record-command-line, stamp the invocation into `llvm.commandline`
-  // (see the flag). The backend lowers it to the object's command-line section.
-  if (recordCommandLine) {
-    llvm::NamedMDNode *cmd =
-        llvmModule->getOrInsertNamedMetadata("llvm.commandline");
-    cmd->addOperand(llvm::MDNode::get(
-        llvmContext, llvm::MDString::get(llvmContext, commandLine)));
-  }
 
   if (debugInfo)
     // Request DWARF 5 so the backend emits the modern `.debug_names`
