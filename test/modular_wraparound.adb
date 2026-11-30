@@ -20,16 +20,12 @@
 -- CHECK-DAG: mul i32
 -- CHECK-DAG: urem i32 %{{.*}}, 1000
 
--- `+`/`-` land at most one modulus outside the range, so they reduce with a
--- single conditional `- m` (GCC's division-free strategy), never a `urem`.
--- CHECK-DAG: icmp uge i32 %{{.*}}, 1000
--- CHECK-DAG: select i1
+-- Kilo sums fit in i16 and only need a comparison with the modulus.
+-- CHECK-DAG: [[SUM:%.*]] = add i16 %{{.*}}, %{{.*}}
+-- CHECK-DAG: icmp uge i16 [[SUM]], 1000
 
--- Subtraction forms `a + m - b` first to keep the intermediate non-negative.
--- CHECK-DAG: add i32 %{{.*}}, 1000
-
--- Every Kilo result truncates back from the widened type to i16.
--- CHECK-DAG: trunc i32 %{{.*}} to i16
+-- Subtraction uses the storage width even when it borrows.
+-- CHECK-DAG: call { i16, i1 } @llvm.usub.with.overflow.i16(
 
 -- Modular `/` is unsigned and stays in range, so it lowers to a bare unsigned
 -- divide with no widening or reduction.

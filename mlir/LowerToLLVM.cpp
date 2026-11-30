@@ -721,58 +721,51 @@ private:
       return mlir::success();
     }
 
-    // Modulus that is not a power of two: +, - and * are computed in twice the
-    // width, then truncated back, so the width's own wraparound cannot corrupt
-    // the reduction. Twice the width is enough: `m <= 2**width`, so the largest
-    // intermediate, `(m-1)**2`, stays below 2**(2*width). Logical operators
-    // stay in the storage width (see below).
-    unsigned ww = 2 * w;
-    mlir::Type wide = mlir::IntegerType::get(rewriter.getContext(), ww);
-
-    // Zero-extend `v` to twice the width.
-    auto widen = [&](mlir::Value v) -> mlir::Value {
-      return arith::ExtUIOp::create(rewriter, loc, wide, v);
+    // One subtraction reduces any result below twice the modulus. OR and XOR
+    // could use subui_extended, but this comparison also accepts an add carry.
+    auto reduceOnce = [&](Value value, Value carry = {}) -> Value {
+      Value mod = constInt(rewriter, loc, type, m.zextOrTrunc(w));
+      Value reduce = arith::CmpIOp::create(
+          rewriter, loc, arith::CmpIPredicate::uge, value, mod);
+      if (carry)
+        reduce = arith::OrIOp::create(rewriter, loc, carry, reduce);
+      Value adjusted = arith::SubIOp::create(rewriter, loc, value, mod);
+      return arith::SelectOp::create(rewriter, loc, reduce, adjusted, value);
     };
-
-    // Reduce a value in `0 .. 2m-1` with one conditional `- m`, in the width of
-    // `s`: that width holds `m`, since a modulus that is not a power of two is
-    // below 2**width.
-    auto reduceOnce = [&](mlir::Value s) -> mlir::Value {
-      unsigned sw = mlir::cast<mlir::IntegerType>(s.getType()).getWidth();
-      mlir::Value mod = constInt(rewriter, loc, s.getType(), m.zextOrTrunc(sw));
-      mlir::Value ge = arith::CmpIOp::create(rewriter, loc,
-                                             arith::CmpIPredicate::uge, s, mod);
-      mlir::Value sub = arith::SubIOp::create(rewriter, loc, s, mod);
-      return arith::SelectOp::create(rewriter, loc, ge, sub, s);
-    };
-
-    mlir::Value r;
 
     switch (kind) {
     case ada::AdaBinaryOp::Mult: {
-      // The product can reach `(m-1)**2`, far more than one modulus above the
-      // range, so it needs a full `urem` rather than one conditional `- m`.
-      mlir::Value t =
-          arith::MulIOp::create(rewriter, loc, widen(lhs), widen(rhs));
-      r = arith::RemUIOp::create(rewriter, loc, t,
-                                 constInt(rewriter, loc, wide, m.zext(ww)));
-      break;
+      // remui needs the full product. Using mului_extended would require
+      // joining its two halves before reduction.
+      auto wide = rewriter.getIntegerType(2 * w);
+      Value x = arith::ExtUIOp::create(rewriter, loc, wide, lhs);
+      Value y = arith::ExtUIOp::create(rewriter, loc, wide, rhs);
+      Value product = arith::MulIOp::create(rewriter, loc, x, y);
+      Value mod = constInt(rewriter, loc, wide, m.zextOrTrunc(wide.getWidth()));
+      Value reduced = arith::RemUIOp::create(rewriter, loc, product, mod);
+      rewriter.replaceOpWithNewOp<arith::TruncIOp>(op, type, reduced);
+      return mlir::success();
     }
-    // Addition and subtraction land less than one modulus above the range, so
-    // one conditional `- m` reduces them: `a + b` is in `0 .. 2m-2`.
-    // Subtraction computes `a + m - b`, in `1 .. 2m-1`, since a bare `a - b`
-    // could go below zero.
-    case ada::AdaBinaryOp::Plus:
-      r = reduceOnce(
-          arith::AddIOp::create(rewriter, loc, widen(lhs), widen(rhs)));
-      break;
-    case ada::AdaBinaryOp::Minus:
-      r = reduceOnce(arith::SubIOp::create(
-          rewriter, loc,
-          arith::AddIOp::create(rewriter, loc, widen(lhs),
-                                constInt(rewriter, loc, wide, m.zext(ww))),
-          widen(rhs)));
-      break;
+    case ada::AdaBinaryOp::Plus: {
+      // A modulus that fits in w-1 bits leaves room for the full sum.
+      if (m.getActiveBits() < w) {
+        Value sum = arith::AddIOp::create(rewriter, loc, lhs, rhs);
+        rewriter.replaceOp(op, reduceOnce(sum));
+        return mlir::success();
+      }
+      auto add = arith::AddUIExtendedOp::create(rewriter, loc, lhs, rhs);
+      rewriter.replaceOp(op, reduceOnce(add.getSum(), add.getOverflow()));
+      return mlir::success();
+    }
+    case ada::AdaBinaryOp::Minus: {
+      // On borrow, adding the modulus to the wrapped difference gives a-b+m.
+      auto sub = arith::SubUIExtendedOp::create(rewriter, loc, lhs, rhs);
+      Value mod = constInt(rewriter, loc, type, m.zextOrTrunc(w));
+      Value adjusted = arith::AddIOp::create(rewriter, loc, sub.getDiff(), mod);
+      rewriter.replaceOpWithNewOp<arith::SelectOp>(op, sub.getBorrow(),
+                                                   adjusted, sub.getDiff());
+      return mlir::success();
+    }
     // Logical operators work in the storage width. `and` of two values below
     // `m` stays below `m`, so the plain lowering is exact. `or` and `xor` stay
     // below the smallest power of two above `m`, hence below `2m`, so one
@@ -780,20 +773,17 @@ private:
     case ada::AdaBinaryOp::And:
       return std::nullopt;
     case ada::AdaBinaryOp::Or:
-      r = reduceOnce(arith::OrIOp::create(rewriter, loc, lhs, rhs));
-      rewriter.replaceOp(op, r);
+      rewriter.replaceOp(
+          op, reduceOnce(arith::OrIOp::create(rewriter, loc, lhs, rhs)));
       return mlir::success();
     case ada::AdaBinaryOp::Xor:
-      r = reduceOnce(arith::XOrIOp::create(rewriter, loc, lhs, rhs));
-      rewriter.replaceOp(op, r);
+      rewriter.replaceOp(
+          op, reduceOnce(arith::XOrIOp::create(rewriter, loc, lhs, rhs)));
       return mlir::success();
     default:
       op->emitError("unsupported binary operator for modulus operands");
       return mlir::failure();
     }
-
-    rewriter.replaceOpWithNewOp<arith::TruncIOp>(op, type, r);
-    return mlir::success();
   }
 
   // Plain lowering for ops needing no check or reduction: the arithmetic
