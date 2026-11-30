@@ -726,25 +726,51 @@ std::optional<ada_node> libadalang::libraryItem(ada_node &root) {
   return std::nullopt;
 }
 
-std::optional<llvm::StringRef> libadalang::specKind(ada_node &root) {
-  if (ada_node_is_null(&root) || ada_node_kind(&root) != ada_compilation_unit)
+std::optional<ada_node> libadalang::libraryUnitName(ada_node &item) {
+  return declDefiningName(item);
+}
+
+std::optional<libadalang::LibraryUnitKind>
+libadalang::libraryUnitKind(ada_node &item) {
+  switch (ada_node_kind(&item)) {
+  case ada_package_decl:
+  case ada_package_body:
+  case ada_package_renaming_decl:
+  case ada_generic_package_decl:
+  case ada_generic_package_instantiation:
+  case ada_generic_package_renaming_decl:
+    return LibraryUnitKind::Package;
+  case ada_subp_decl:
+  case ada_subp_body:
+  case ada_abstract_subp_decl:
+  case ada_null_subp_decl:
+  case ada_expr_function:
+  case ada_subp_renaming_decl:
+  case ada_generic_subp_decl:
+  case ada_generic_subp_instantiation:
+  case ada_generic_subp_renaming_decl:
+    return LibraryUnitKind::Subprogram;
+  default:
     return std::nullopt;
+  }
+}
+
+std::optional<libadalang::LibraryUnitPart>
+libadalang::libraryUnitPart(ada_node &item) {
+  ada_node unit = {};
   ada_analysis_unit_kind kind;
-  if (!ada_compilation_unit_p_unit_kind(&root, &kind) ||
-      kind != ADA_ANALYSIS_UNIT_KIND_UNIT_SPECIFICATION)
+  if (!ada_ada_node_p_enclosing_compilation_unit(&item, &unit) ||
+      ada_node_is_null(&unit) ||
+      !ada_compilation_unit_p_unit_kind(&unit, &kind))
     return std::nullopt;
-  if (auto item = libraryItem(root))
-    switch (ada_node_kind(&item.value())) {
-    case ada_package_decl:
-    case ada_generic_package_decl:
-      return "package spec";
-    case ada_subp_decl:
-    case ada_generic_subp_decl:
-      return "subprogram spec";
-    default:
-      break;
-    }
-  return "spec";
+  return kind == ADA_ANALYSIS_UNIT_KIND_UNIT_BODY ? LibraryUnitPart::Body
+                                                  : LibraryUnitPart::Spec;
+}
+
+llvm::StringRef libadalang::describeSpec(std::optional<LibraryUnitKind> kind) {
+  if (!kind)
+    return "spec";
+  return kind == LibraryUnitKind::Package ? "package spec" : "subprogram spec";
 }
 
 std::optional<ada_node> libadalang::subpResultType(ada_node &subpSpec) {

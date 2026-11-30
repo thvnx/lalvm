@@ -75,9 +75,6 @@ private:
 
   /// Verify that the file name matches the Ada unit name and emit a warning
   /// if it does not.
-  ///
-  /// @todo Does not support child units (e.g. `Parent.Child`): only the
-  ///       last element of the FQN is checked against the file stem.
   void verifyUnitFileName(ada_node &node);
 
   // Maps each DefiningName node to its SSA Value, keyed by ada_base_node

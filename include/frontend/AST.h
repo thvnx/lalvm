@@ -207,9 +207,20 @@ std::optional<ada_node> subtypeConstraint(ada_node &typeExpr);
 /// Return the declaration or body wrapped by a compilation unit's library item.
 std::optional<ada_node> libraryItem(ada_node &root);
 
-/// Return the specification kind of the compilation unit `root` ("package
-/// spec", "subprogram spec" or "spec"), or `std::nullopt` if it is not one.
-std::optional<llvm::StringRef> specKind(ada_node &root);
+enum class LibraryUnitKind { Package, Subprogram };
+enum class LibraryUnitPart { Spec, Body };
+
+/// Defining name of a declaration returned by libraryItem.
+std::optional<ada_node> libraryUnitName(ada_node &item);
+
+/// Whether the library item declares a package or a subprogram.
+std::optional<LibraryUnitKind> libraryUnitKind(ada_node &item);
+
+/// Whether the library item belongs to a specification or a body.
+std::optional<LibraryUnitPart> libraryUnitPart(ada_node &item);
+
+/// Diagnostic spelling for a library specification.
+llvm::StringRef describeSpec(std::optional<LibraryUnitKind> kind);
 
 /// Return the result type expression of a function, or std::nullopt for a
 /// procedure.

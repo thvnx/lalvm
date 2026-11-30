@@ -11,6 +11,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 
 namespace libadalang = frontend::libadalang;
 
@@ -73,23 +74,17 @@ mlir::Location MLIRGenImpl::propagateAdaNameLoc(mlir::Value ptr,
 
 void MLIRGenImpl::verifyUnitFileName(ada_node &node) {
   // Precondition: adaModule has been created with a name by the caller.
-  ada_symbol_type_array fqn = nullptr;
-  if (!ada_compilation_unit_p_syntactic_fully_qualified_name(&node, &fqn))
+  auto item = libadalang::libraryItem(node);
+  if (!item)
     return;
-  if (!fqn || fqn->n == 0) {
-    ada_symbol_type_array_dec_ref(fqn);
+  auto name = libadalang::libraryUnitName(item.value());
+  auto part = libadalang::libraryUnitPart(item.value());
+  if (!name || !part)
     return;
-  }
-  ada_text nameText;
-  ada_symbol_text(&fqn->items[fqn->n - 1], &nameText);
-  std::string unitName = libadalang::textToString(nameText);
-  ada_symbol_type_array_dec_ref(fqn);
-
-  ada_analysis_unit_kind kind;
-  if (!ada_compilation_unit_p_unit_kind(&node, &kind))
-    return;
+  std::string unitName = libadalang::getName(&name.value());
+  std::replace(unitName.begin(), unitName.end(), '.', '-');
   llvm::StringRef ext =
-      (kind == ADA_ANALYSIS_UNIT_KIND_UNIT_BODY) ? ".adb" : ".ads";
+      part == libadalang::LibraryUnitPart::Body ? ".adb" : ".ads";
 
   if (adaModule.getName()->lower() != unitName)
     mlir::emitWarning(loc(node),

@@ -76,14 +76,16 @@ static std::optional<Program> describeProgram(mlir::MLIRContext &context,
 
   if (ada_node_kind(&root) != ada_compilation_unit)
     return error(root, "the main unit must be a single compilation unit");
-  if (std::optional<llvm::StringRef> kind = libadalang::specKind(root))
-    return error(root, "cannot bind a " + *kind +
-                           ": the main unit must be a subprogram body");
-
   auto item = libadalang::libraryItem(root);
   if (!item)
     return error(root, "the main unit must be a library-level subprogram body");
   ada_node &body = item.value();
+  if (libadalang::libraryUnitPart(body) == libadalang::LibraryUnitPart::Spec) {
+    auto description =
+        libadalang::describeSpec(libadalang::libraryUnitKind(body));
+    return error(root, "cannot bind a " + description +
+                           ": the main unit must be a subprogram body");
+  }
   if (ada_node_kind(&body) != ada_subp_body)
     return error(body, "the main unit must be a subprogram body");
 

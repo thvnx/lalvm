@@ -473,12 +473,18 @@ int main(int argc, char **argv) {
       // A specification has no code to generate. The MLIR and LLVM IR dumps
       // stay available for inspection.
       if (emitAction == Action::EmitObject ||
-          emitAction == Action::EmitAssembly)
-        if (auto kind = libadalang::specKind(ast.getUnitRootNode())) {
+          emitAction == Action::EmitAssembly) {
+        auto item = libadalang::libraryItem(ast.getUnitRootNode());
+        if (item && libadalang::libraryUnitPart(item.value()) ==
+                        libadalang::LibraryUnitPart::Spec) {
+          auto description = libadalang::describeSpec(
+              libadalang::libraryUnitKind(item.value()));
           frontend::emitErrorDiag("cannot generate code for file " +
-                                  inputFilename + " (" + kind->str() + ")");
+                                  inputFilename + " (" + description.str() +
+                                  ")");
           return 1;
         }
+      }
       if (int error = loadMLIR(ast, context, module))
         return error;
     }
