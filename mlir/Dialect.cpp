@@ -107,6 +107,32 @@ void AdaDialect::initialize() {
 }
 
 //===----------------------------------------------------------------------===//
+// LibraryUnitAttr
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+LibraryUnitAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                        ArrayAttr spec, ArrayAttr body, LibraryUnitFlags) {
+  if (!spec && !body)
+    return emitError() << "expected a spec or body entry";
+  for (auto part : {spec, body}) {
+    if (!part)
+      continue;
+    llvm::SmallPtrSet<Attribute, 8> seen;
+    for (Attribute attr : part) {
+      auto unit = dyn_cast<FlatSymbolRefAttr>(attr);
+      if (auto dependency = dyn_cast<UnitDependencyAttr>(attr))
+        unit = dependency.getUnit();
+      if (!unit)
+        return emitError() << "expected a library unit dependency";
+      if (!seen.insert(unit).second)
+        return emitError() << "duplicate dependency " << unit;
+    }
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // EnumTypeInfoAttr
 //===----------------------------------------------------------------------===//
 

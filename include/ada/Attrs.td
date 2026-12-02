@@ -315,4 +315,68 @@ def AdaParamMode : I32EnumAttr<"AdaParamMode", "Ada parameter mode (@rm{6-1})",
 // attr `#ada<mode out>`.
 def AdaParamModeAttr : EnumAttr<Ada_Dialect, AdaParamMode, "mode">;
 
+//===----------------------------------------------------------------------===//
+// Library Unit Attributes
+//===----------------------------------------------------------------------===//
+
+def UnitElaborate : I32EnumAttrCase<"Elaborate", 1, "elaborate">;
+def UnitElaborateAll : I32EnumAttrCase<"ElaborateAll", 2, "elaborate_all">;
+def UnitDependencyKind : I32EnumAttr<"UnitDependencyKind",
+    "Elaboration ordering required by an import",
+    [UnitElaborate, UnitElaborateAll]> {
+  let cppNamespace = "::mlir::ada";
+}
+
+// An import with an explicit elaboration requirement.
+def UnitDependencyAttr : AttrDef<Ada_Dialect, "UnitDependency"> {
+  let mnemonic = "unit_dependency";
+  let assemblyFormat = "`<` $unit `,` $kind `>`";
+  let parameters = (ins "::mlir::FlatSymbolRefAttr":$unit,
+                        EnumParameter<UnitDependencyKind>:$kind);
+}
+
+def UnitFlag_None : I32BitEnumAttrCaseNone<"None", "none">;
+def UnitFlag_Pure : I32BitEnumAttrCaseBit<"Pure", 0, "pure">;
+def UnitFlag_Preelaborate : I32BitEnumAttrCaseBit<"Preelaborate", 1, "preelaborate">;
+def UnitFlag_ElaborateBody : I32BitEnumAttrCaseBit<"ElaborateBody", 2, "elaborate_body">;
+
+def LibraryUnitFlags : I32BitEnumAttr<"LibraryUnitFlags", "Ada library unit flags",
+    [UnitFlag_None, UnitFlag_Pure, UnitFlag_Preelaborate, UnitFlag_ElaborateBody]> {
+  let cppNamespace = "::mlir::ada";
+}
+
+def LibraryUnitFlagsParameter : EnumParameter<LibraryUnitFlags> {
+  let defaultValue = "::mlir::ada::LibraryUnitFlags::None";
+}
+
+def LibraryUnitAttr : AttrDef<Ada_Dialect, "LibraryUnit"> {
+  let mnemonic = "unit";
+  let summary = "Elaboration dependencies of a compiled Ada library unit";
+  let description = [{
+    The module symbol names the library unit. Each present part lists its
+    direct imports, as in `#ada.unit<spec = [@config], body = []>`. Here the
+    body has no imports. The frontend omits the attribute when neither part
+    has imports and rejects limited with clauses.
+
+    The binder will link each module once and schedule its spec before its
+    body. An ordinary import requires the imported declaration to precede the
+    importing part. A standalone subprogram body supplies its own declaration.
+    Each part participates in ordering even if it has no routine to call.
+    Routine names follow from the module symbol and the part.
+
+    The remaining controls are reserved for future use. `elaborate` also
+    requires the imported body when present. `elaborate_all` extends ordering
+    to its transitive dependencies and their bodies. `pure` and `preelaborate`
+    record unit categorization. `elaborate_body` requires the body to follow
+    its spec immediately.
+  }];
+  let parameters = (ins
+    OptionalParameter<"::mlir::ArrayAttr">:$spec,
+    OptionalParameter<"::mlir::ArrayAttr">:$body,
+    LibraryUnitFlagsParameter:$flags
+  );
+  let assemblyFormat = "`<` struct($spec, $body, $flags) `>`";
+  let genVerifyDecl = 1;
+}
+
 #endif // ADA_ATTRS

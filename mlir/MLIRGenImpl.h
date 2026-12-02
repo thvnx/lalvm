@@ -77,6 +77,10 @@ private:
   /// if it does not.
   void verifyUnitFileName(ada_node &node);
 
+  mlir::LogicalResult checkContextClauses(ada_node &item);
+  mlir::LogicalResult attachLibraryUnitMetadata(ada_node *specItem,
+                                                ada_node *bodyItem);
+
   // Maps each DefiningName node to its SSA Value, keyed by ada_base_node
   // pointer (Libadalang's unique node identity). Node identity rather than name
   // strings ensures correct resolution under name shadowing.
@@ -210,6 +214,7 @@ private:
   /// Returning early (without visiting children) stops descent into a subtree
   /// (a handler that already walked it, e.g. mlirGenSubpBody visits stmts).
   mlir::LogicalResult visit(ada_node &node);
+  bool mlirHandlePragma(ada_node &node);
 
   /// Resolve a name expression to its bound Value via Libadalang
   /// cross-reference + declValues lookup. Returns a null Value (without

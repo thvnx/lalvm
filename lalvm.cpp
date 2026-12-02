@@ -134,6 +134,10 @@ static cl::opt<unsigned, false, OptLevelParser>
 static cl::opt<bool> debugInfo("g", cl::desc("Generate debug information"),
                                cl::init(false), cl::cat(lalvmCategory));
 
+static cl::opt<bool> emitBinderMetadata(
+    "b", cl::desc("Print MLIR locations containing binder metadata"),
+    cl::cat(lalvmCategory));
+
 // Record the invocation in `llvm.commandline` metadata (emitted into the
 // object's `.GCC.command.line` section). Off by default: it embeds input/output
 // paths, hurting build reproducibility. The joined command line is captured in
@@ -391,9 +395,9 @@ int main(int argc, char **argv) {
   if (nameLocOption && !nameLocOption->getNumOccurrences())
     nameLocOption->setValue(true);
 
-  // Under -g, the IR dumps (--mlir-print-ir-before/after) show the debug info
-  // like --emit=mlir does.
-  if (debugInfo)
+  // Under -g or -b, the IR dumps (--mlir-print-ir-before/after) show the debug
+  // info like --emit=mlir does.
+  if (debugInfo || emitBinderMetadata)
     for (llvm::StringRef name :
          {"mlir-print-debuginfo", "mlir-print-local-scope"}) {
       auto *opt =
@@ -502,8 +506,9 @@ int main(int argc, char **argv) {
     // Under -g, show the debug info in the dump (source locations and local
     // scope), so the NameLocs and DI markers are visible without the explicit
     // --mlir-print-debuginfo / --mlir-print-local-scope flags.
+    // Binder metadata also needs the module's fused location to be printed.
     mlir::OpPrintingFlags flags;
-    if (debugInfo)
+    if (debugInfo || emitBinderMetadata)
       flags.enableDebugInfo(/*enable=*/true, /*prettyForm=*/false)
           .useLocalScope();
     return lalvm::writeTextOutput(outputFilename, [&](llvm::raw_ostream &os) {

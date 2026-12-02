@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -218,6 +219,9 @@ std::optional<LibraryUnitKind> libraryUnitKind(ada_node &item);
 
 /// Whether the library item belongs to a specification or a body.
 std::optional<LibraryUnitPart> libraryUnitPart(ada_node &item);
+
+/// Return the direct imports of this spec or body.
+std::optional<std::vector<std::string>> elaborationDependencies(ada_node &item);
 
 /// Diagnostic spelling for a library specification.
 llvm::StringRef describeSpec(std::optional<LibraryUnitKind> kind);

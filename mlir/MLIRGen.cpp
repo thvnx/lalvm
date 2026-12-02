@@ -36,6 +36,26 @@ mlir::ModuleOp MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
   if (mlir::failed(visit(compilationUnit)))
     return nullptr;
 
+  if (auto item = libadalang::libraryItem(compilationUnit)) {
+    auto name = libadalang::libraryUnitName(item.value());
+    auto part = libadalang::libraryUnitPart(item.value());
+    if (!name || !part) {
+      mlir::emitError(loc(compilationUnit),
+                      "could not identify the library unit");
+      return nullptr;
+    }
+    adaModule.setName(libadalang::getName(&name.value()));
+    bool isBody = part.value() == libadalang::LibraryUnitPart::Body;
+    auto spec = isBody ? libadalang::declPart(item.value()) : item;
+    auto *body = isBody ? &item.value() : nullptr;
+    if ((spec && mlir::failed(checkContextClauses(spec.value()))) ||
+        (body && mlir::failed(checkContextClauses(*body))))
+      return nullptr;
+    if (mlir::failed(
+            attachLibraryUnitMetadata(spec ? &spec.value() : nullptr, body)))
+      return nullptr;
+  }
+
   // Verify the module after we have finished constructing it, this will check
   // the structural properties of the IR and invoke any specific verifiers we
   // have on the Ada operations.
@@ -45,6 +65,53 @@ mlir::ModuleOp MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
   }
 
   return adaModule;
+}
+
+mlir::LogicalResult MLIRGenImpl::checkContextClauses(ada_node &item) {
+  ada_node unit = {}, prelude = {};
+  if (!ada_ada_node_p_enclosing_compilation_unit(&item, &unit) ||
+      !ada_compilation_unit_f_prelude(&unit, &prelude))
+    return mlir::emitError(loc(item), "could not read context clauses");
+  for (unsigned i = 0, e = ada_node_children_count(&prelude); i < e; ++i) {
+    ada_node clause = {}, limited = {};
+    if (!ada_node_child(&prelude, i, &clause))
+      return mlir::emitError(loc(item), "could not read context clause");
+    if (ada_node_kind(&clause) == ada_with_clause &&
+        ada_with_clause_f_has_limited(&clause, &limited) &&
+        ada_node_kind(&limited) == ada_limited_present)
+      return mlir::emitError(loc(clause),
+                             "limited with clauses are not supported");
+  }
+
+  return mlir::success();
+}
+
+mlir::LogicalResult MLIRGenImpl::attachLibraryUnitMetadata(ada_node *specItem,
+                                                           ada_node *bodyItem) {
+  auto collect = [&](ada_node &item,
+                     mlir::ArrayAttr &part) -> mlir::LogicalResult {
+    auto dependencies = libadalang::elaborationDependencies(item);
+    if (!dependencies)
+      return mlir::emitError(loc(item),
+                             "could not collect elaboration dependencies");
+    llvm::SmallVector<mlir::Attribute> imports;
+    for (const auto &dependency : dependencies.value())
+      imports.push_back(
+          mlir::FlatSymbolRefAttr::get(builder.getContext(), dependency));
+    part = builder.getArrayAttr(imports);
+    return mlir::success();
+  };
+
+  mlir::ArrayAttr spec, body;
+  if ((specItem && mlir::failed(collect(*specItem, spec))) ||
+      (bodyItem && mlir::failed(collect(*bodyItem, body))))
+    return mlir::failure();
+  if ((spec && !spec.empty()) || (body && !body.empty())) {
+    auto unit = mlir::ada::LibraryUnitAttr::get(
+        builder.getContext(), spec, body, mlir::ada::LibraryUnitFlags::None);
+    adaModule->setLoc(builder.getFusedLoc({adaModule.getLoc()}, unit));
+  }
+  return mlir::success();
 }
 
 mlir::StringAttr MLIRGenImpl::getNameAttr(ada_node &node) {
@@ -252,6 +319,11 @@ mlir::LogicalResult MLIRGenImpl::visit(ada_node &node) {
     return mlirGenPackageDecl(node);
   case ada_package_body:
     return mlirGenPackageBody(node);
+  case ada_pragma_node:
+    if (mlirHandlePragma(node))
+      return mlir::success();
+    mlir::emitWarning(loc(node), "unhandled pragma");
+    break;
   case ada_compilation_unit:
   case ada_ada_node_list:
   case ada_library_item:
@@ -300,6 +372,17 @@ mlir::LogicalResult MLIRGenImpl::visit(ada_node &node) {
       return mlir::failure();
   }
   return mlir::success();
+}
+
+bool MLIRGenImpl::mlirHandlePragma(ada_node &node) {
+  // Ignore explicit elaboration requests until the binder supports them.
+  ada_node id = {};
+  if (ada_pragma_node_f_id(&node, &id)) {
+    std::string name = libadalang::getName(&id);
+    if (name == "elaborate" || name == "elaborate_all")
+      return true;
+  }
+  return false;
 }
 
 mlir::Value MLIRGenImpl::unwrap(mlir::Value value, mlir::Location location) {

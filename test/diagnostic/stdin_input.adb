@@ -5,7 +5,7 @@
 -- RUN: %not %lalvm --emit=mlir -P unused.gpr - < %s 2>&1 | %FileCheck %s --check-prefix=PROJECT
 
 -- CHECK-NOT: file name does not match unit name
--- CHECK:     module @__stdin
+-- CHECK:     module @stdin_input
 
 -- PROJECT: can't read standard input when -P is used
 

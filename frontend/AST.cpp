@@ -2,9 +2,9 @@
 // Copyright (c) 2024-2026 The LALVM Project
 
 #include "frontend/AST.h"
-
 #include "frontend/DiagnosticPrinter.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/Diagnostics.h"
@@ -773,6 +773,44 @@ libadalang::libraryUnitPart(ada_node &item) {
     return std::nullopt;
   return kind == ADA_ANALYSIS_UNIT_KIND_UNIT_BODY ? LibraryUnitPart::Body
                                                   : LibraryUnitPart::Spec;
+}
+
+std::optional<std::vector<std::string>>
+libadalang::elaborationDependencies(ada_node &item) {
+  ada_node unit = {};
+  if (!ada_ada_node_p_enclosing_compilation_unit(&item, &unit) ||
+      ada_node_is_null(&unit))
+    return std::nullopt;
+
+  ada_node_array imports = nullptr;
+  if (!ada_compilation_unit_p_imported_units(&unit, /*include_privates=*/1,
+                                             &imports))
+    return std::nullopt;
+  auto releaseImports = llvm::scope_exit([&] {
+    if (imports)
+      ada_node_array_dec_ref(imports);
+  });
+
+  auto definingName = libraryUnitName(item);
+  if (!definingName)
+    return std::nullopt;
+  auto unitName = getName(&definingName.value());
+  std::vector<std::string> dependencies;
+  for (int i = 0; imports && i < imports->n; ++i) {
+    auto imported = libraryItem(imports->items[i]);
+    if (!imported)
+      return std::nullopt;
+    auto name = libraryUnitName(imported.value());
+    if (!name)
+      return std::nullopt;
+    auto canonical = getName(&name.value());
+    // A body's own spec belongs to the same module. The compiler supplies
+    // Standard without a module.
+    if (canonical != unitName && canonical != "standard" &&
+        !llvm::is_contained(dependencies, canonical))
+      dependencies.push_back(std::move(canonical));
+  }
+  return dependencies;
 }
 
 llvm::StringRef libadalang::describeSpec(std::optional<LibraryUnitKind> kind) {
