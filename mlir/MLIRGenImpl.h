@@ -39,7 +39,8 @@ struct AdaNodeDenseMapInfo {
 /// Shared implementation of Ada IR generation.
 class MLIRGenImpl {
 public:
-  MLIRGenImpl(mlir::MLIRContext &context) : builder(&context) {}
+  MLIRGenImpl(mlir::MLIRContext &context, frontend::libadalang::AdaAST &ast)
+      : builder(&context), ast(ast) {}
 
   /// Public API: convert an Ada compilation unit to an MLIR module.
   mlir::ModuleOp mlirGen(ada_node &compilationUnit);
@@ -51,6 +52,7 @@ private:
 
   /// Insertion-point cursor: tracks where the next MLIR operation is emitted.
   mlir::OpBuilder builder;
+  frontend::libadalang::AdaAST &ast;
 
   mlir::StringAttr getNameAttr(ada_node &node);
 

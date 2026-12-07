@@ -5,6 +5,7 @@
 #include "frontend/DiagnosticPrinter.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/StringExtras.h"
 
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/Diagnostics.h"
@@ -15,6 +16,7 @@
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/SHA256.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -228,9 +230,25 @@ static void dump_image(llvm::raw_ostream &os, ada_node *node,
   }
 }
 
+static std::string fingerprint(llvm::StringRef source) {
+  return llvm::toHex(llvm::SHA256::hash(llvm::arrayRefFromStringRef(source)),
+                     /*LowerCase=*/true);
+}
+
 libadalang::AdaAST::AdaAST(llvm::StringRef inputFilename,
                            llvm::StringRef projectFile)
     : filename(inputFilename) {
+  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> fileOrErr =
+      llvm::MemoryBuffer::getFileOrSTDIN(filename);
+  if (std::error_code ec = fileOrErr.getError()) {
+    valid = false;
+    frontend::emitErrorDiag("cannot open input file '" + filename.str() +
+                            "': " + ec.message());
+    return;
+  }
+  auto buffer = fileOrErr.get()->getBuffer();
+  inputFingerprint = fingerprint(buffer);
+
   if (!projectFile.empty()) {
     // Resolve units through the GPR project's provider (`with`ed units,
     // separate specs).
@@ -288,16 +306,6 @@ libadalang::AdaAST::AdaAST(llvm::StringRef inputFilename,
     ada_unit_root(unit, &root);
     return;
   }
-
-  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> fileOrErr =
-      llvm::MemoryBuffer::getFileOrSTDIN(filename);
-  if (std::error_code ec = fileOrErr.getError()) {
-    valid = false;
-    frontend::emitErrorDiag("cannot open input file '" + filename.str() +
-                            "': " + ec.message());
-    return;
-  }
-  auto buffer = fileOrErr.get()->getBuffer();
 
   context = ada_allocate_analysis_context();
   abort_on_exception();
@@ -775,7 +783,7 @@ libadalang::libraryUnitPart(ada_node &item) {
                                                   : LibraryUnitPart::Spec;
 }
 
-std::optional<std::vector<std::string>>
+std::optional<std::vector<libadalang::UnitImport>>
 libadalang::elaborationDependencies(ada_node &item) {
   ada_node unit = {};
   if (!ada_ada_node_p_enclosing_compilation_unit(&item, &unit) ||
@@ -795,7 +803,7 @@ libadalang::elaborationDependencies(ada_node &item) {
   if (!definingName)
     return std::nullopt;
   auto unitName = getName(&definingName.value());
-  std::vector<std::string> dependencies;
+  std::vector<UnitImport> dependencies;
   for (int i = 0; imports && i < imports->n; ++i) {
     auto imported = libraryItem(imports->items[i]);
     if (!imported)
@@ -807,10 +815,22 @@ libadalang::elaborationDependencies(ada_node &item) {
     // A body's own spec belongs to the same module. The compiler supplies
     // Standard without a module.
     if (canonical != unitName && canonical != "standard" &&
-        !llvm::is_contained(dependencies, canonical))
-      dependencies.push_back(std::move(canonical));
+        llvm::none_of(dependencies, [&](const UnitImport &entry) {
+          return entry.first == canonical;
+        }))
+      dependencies.emplace_back(std::move(canonical), imported.value());
   }
   return dependencies;
+}
+
+std::optional<std::string>
+libadalang::AdaAST::sourceFingerprint(ada_node &item) const {
+  if (ada_node_unit(&item) == unit)
+    return inputFingerprint;
+  auto source = llvm::MemoryBuffer::getFile(unitFilename(item));
+  if (!source)
+    return std::nullopt;
+  return fingerprint(source.get()->getBuffer());
 }
 
 llvm::StringRef libadalang::describeSpec(std::optional<LibraryUnitKind> kind) {

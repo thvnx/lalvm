@@ -11,7 +11,7 @@
 -- CHECK:         %{{.*}} = ada.binop "+" %{{.*}}, %k checks<overflow> : (!ada.qual<i32, @standard.integer>, !ada.qual<i32, @standard.integer>) -> !ada.qual<i32, @standard.integer> loc("{{.*}}loc.adb":18:17 to :18)
 -- CHECK:         ada.return %{{.*}} : !ada.qual<i32, @standard.integer> loc("{{.*}}loc.adb":18:4 to :21)
 -- CHECK:       } loc("{{.*}}loc.adb":16:1 to 19:9)
--- CHECK:     } loc("{{.*}}loc.adb":16:1 to 19:9)
+-- CHECK:     } loc(fused<{{.*}}>["{{.*}}loc.adb":16:1 to 19:9])
 
 function Loc (I, J, K : Integer) return Integer is
 begin

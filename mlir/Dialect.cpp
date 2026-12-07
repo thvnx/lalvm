@@ -120,11 +120,10 @@ LibraryUnitAttr::verify(function_ref<InFlightDiagnostic()> emitError,
       continue;
     llvm::SmallPtrSet<Attribute, 8> seen;
     for (Attribute attr : part) {
-      auto unit = dyn_cast<FlatSymbolRefAttr>(attr);
-      if (auto dependency = dyn_cast<UnitDependencyAttr>(attr))
-        unit = dependency.getUnit();
-      if (!unit)
+      auto dependency = dyn_cast<UnitDependencyAttr>(attr);
+      if (!dependency)
         return emitError() << "expected a library unit dependency";
+      auto unit = dependency.getUnit();
       if (!seen.insert(unit).second)
         return emitError() << "duplicate dependency " << unit;
     }

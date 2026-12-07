@@ -106,6 +106,7 @@ class AdaAST {
   ada_analysis_context context = nullptr;
   ada_analysis_unit unit = nullptr;
   ada_node root = {};
+  std::string inputFingerprint;
   // Freed after the context, whose unit provider references it.
   ada_gpr_project project = nullptr;
   bool valid = true;
@@ -116,6 +117,8 @@ public:
   AdaAST(llvm::StringRef inputFilename, llvm::StringRef projectFile = {});
   AdaAST(const AdaAST &) = delete; // raw handles; a copy would double-free
   ~AdaAST();
+
+  std::optional<std::string> sourceFingerprint(ada_node &item) const;
 
   ada_node &getUnitRootNode() { return root; }
 
@@ -220,8 +223,10 @@ std::optional<LibraryUnitKind> libraryUnitKind(ada_node &item);
 /// Whether the library item belongs to a specification or a body.
 std::optional<LibraryUnitPart> libraryUnitPart(ada_node &item);
 
+using UnitImport = std::pair<std::string, ada_node>;
+
 /// Return the direct imports of this spec or body.
-std::optional<std::vector<std::string>> elaborationDependencies(ada_node &item);
+std::optional<std::vector<UnitImport>> elaborationDependencies(ada_node &item);
 
 /// Diagnostic spelling for a library specification.
 llvm::StringRef describeSpec(std::optional<LibraryUnitKind> kind);

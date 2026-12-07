@@ -88,29 +88,48 @@ mlir::LogicalResult MLIRGenImpl::checkContextClauses(ada_node &item) {
 
 mlir::LogicalResult MLIRGenImpl::attachLibraryUnitMetadata(ada_node *specItem,
                                                            ada_node *bodyItem) {
-  auto collect = [&](ada_node &item,
+  mlir::NamedAttrList fingerprints;
+  auto collect = [&](ada_node &item, llvm::StringRef partName,
                      mlir::ArrayAttr &part) -> mlir::LogicalResult {
+    auto hash = ast.sourceFingerprint(item);
+    if (!hash)
+      return mlir::emitError(loc(item),
+                             "could not fingerprint the library unit");
+    fingerprints.append(partName, builder.getStringAttr(hash.value()));
+
     auto dependencies = libadalang::elaborationDependencies(item);
     if (!dependencies)
       return mlir::emitError(loc(item),
                              "could not collect elaboration dependencies");
     llvm::SmallVector<mlir::Attribute> imports;
-    for (const auto &dependency : dependencies.value())
-      imports.push_back(
-          mlir::FlatSymbolRefAttr::get(builder.getContext(), dependency));
+    for (auto &[name, imported] : dependencies.value()) {
+      auto hash = ast.sourceFingerprint(imported);
+      if (!hash)
+        return mlir::emitError(loc(item), "could not fingerprint import ")
+               << name;
+      imports.push_back(mlir::ada::UnitDependencyAttr::get(
+          builder.getContext(),
+          mlir::FlatSymbolRefAttr::get(builder.getContext(), name),
+          builder.getStringAttr(hash.value()),
+          mlir::ada::UnitDependencyKind::Import));
+    }
     part = builder.getArrayAttr(imports);
     return mlir::success();
   };
 
   mlir::ArrayAttr spec, body;
-  if ((specItem && mlir::failed(collect(*specItem, spec))) ||
-      (bodyItem && mlir::failed(collect(*bodyItem, body))))
+  if ((specItem && mlir::failed(collect(*specItem, "spec", spec))) ||
+      (bodyItem && mlir::failed(collect(*bodyItem, "body", body))))
     return mlir::failure();
-  if ((spec && !spec.empty()) || (body && !body.empty())) {
-    auto unit = mlir::ada::LibraryUnitAttr::get(
-        builder.getContext(), spec, body, mlir::ada::LibraryUnitFlags::None);
-    adaModule->setLoc(builder.getFusedLoc({adaModule.getLoc()}, unit));
-  }
+  mlir::NamedAttrList metadata;
+  metadata.append("ada.fingerprint",
+                  fingerprints.getDictionary(builder.getContext()));
+  if ((spec && !spec.empty()) || (body && !body.empty()))
+    metadata.append("ada.unit", mlir::ada::LibraryUnitAttr::get(
+                                    builder.getContext(), spec, body,
+                                    mlir::ada::LibraryUnitFlags::None));
+  adaModule->setLoc(builder.getFusedLoc(
+      {adaModule.getLoc()}, metadata.getDictionary(builder.getContext())));
   return mlir::success();
 }
 
@@ -438,8 +457,8 @@ MLIRGenImpl::collectIfGuards(ada_node &ifNode) {
 namespace lalvm {
 
 mlir::OwningOpRef<mlir::ModuleOp> mlirGen(mlir::MLIRContext &context,
-                                          ada_node &compilationUnit) {
-  return mlirgen::MLIRGenImpl(context).mlirGen(compilationUnit);
+                                          libadalang::AdaAST &ast) {
+  return mlirgen::MLIRGenImpl(context, ast).mlirGen(ast.getUnitRootNode());
 }
 
 } // namespace lalvm

@@ -319,20 +319,26 @@ def AdaParamModeAttr : EnumAttr<Ada_Dialect, AdaParamMode, "mode">;
 // Library Unit Attributes
 //===----------------------------------------------------------------------===//
 
+def UnitImport : I32EnumAttrCase<"Import", 0, "import">;
 def UnitElaborate : I32EnumAttrCase<"Elaborate", 1, "elaborate">;
 def UnitElaborateAll : I32EnumAttrCase<"ElaborateAll", 2, "elaborate_all">;
 def UnitDependencyKind : I32EnumAttr<"UnitDependencyKind",
     "Elaboration ordering required by an import",
-    [UnitElaborate, UnitElaborateAll]> {
+    [UnitImport, UnitElaborate, UnitElaborateAll]> {
   let cppNamespace = "::mlir::ada";
 }
 
-// An import with an explicit elaboration requirement.
+def UnitDependencyKindParameter : EnumParameter<UnitDependencyKind> {
+  let defaultValue = "::mlir::ada::UnitDependencyKind::Import";
+}
+
+// An imported unit and the interface fingerprint seen during compilation.
 def UnitDependencyAttr : AttrDef<Ada_Dialect, "UnitDependency"> {
   let mnemonic = "unit_dependency";
-  let assemblyFormat = "`<` $unit `,` $kind `>`";
+  let assemblyFormat = "`<` $unit `,` $fingerprint (`,` $kind^)? `>`";
   let parameters = (ins "::mlir::FlatSymbolRefAttr":$unit,
-                        EnumParameter<UnitDependencyKind>:$kind);
+                        "::mlir::StringAttr":$fingerprint,
+                        UnitDependencyKindParameter:$kind);
 }
 
 def UnitFlag_None : I32BitEnumAttrCaseNone<"None", "none">;
@@ -354,9 +360,10 @@ def LibraryUnitAttr : AttrDef<Ada_Dialect, "LibraryUnit"> {
   let summary = "Elaboration dependencies of a compiled Ada library unit";
   let description = [{
     The module symbol names the library unit. Each present part lists its
-    direct imports, as in `#ada.unit<spec = [@config], body = []>`. Here the
-    body has no imports. The frontend omits the attribute when neither part
-    has imports and rejects limited with clauses.
+    direct imports and their fingerprints. The module's fused location stores
+    these dependencies and an
+    `ada.fingerprint` entry for each compiled part. The frontend omits
+    `ada.unit` when neither part has imports and rejects limited with clauses.
 
     The binder will link each module once and schedule its spec before its
     body. An ordinary import requires the imported declaration to precede the
