@@ -214,12 +214,12 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
 mlir::LogicalResult checkImports(CompiledUnit &main,
                                  llvm::StringMap<CompiledUnit> &units) {
   llvm::SmallSetVector<CompiledUnit *, 8> worklist;
+  if (!main.fingerprints)
+    return main.error("missing Ada fingerprints (emit the MLIR with -g)");
   worklist.insert(&main);
   // Read each record once, but check every edge, including shared dependencies.
   for (size_t i = 0; i < worklist.size(); ++i) {
     auto *unit = worklist[i];
-    if (!unit->fingerprints)
-      return unit->error("missing Ada fingerprints (emit the MLIR with -g)");
     auto record = unit->unitRecord;
     if (!record)
       continue;
@@ -240,7 +240,15 @@ mlir::LogicalResult checkImports(CompiledUnit &main,
                              " imported by " + (body ? "body" : "spec") +
                              " of @" + unit->module.get().getName().value());
         auto &provider = it->second;
-        worklist.insert(&provider);
+        if (worklist.insert(&provider) && !provider.fingerprints)
+          return provider.error(
+              "missing Ada fingerprints (emit the MLIR with -g)");
+        auto declaration = provider.fingerprints.get("spec");
+        if (!declaration)
+          declaration = provider.fingerprints.get("body");
+        std::string edge = ("@" + name + " (" + provider.path + ")").str();
+        if (declaration != dep.getFingerprint())
+          return unit->error("fingerprint mismatch for " + edge);
       }
     }
   }

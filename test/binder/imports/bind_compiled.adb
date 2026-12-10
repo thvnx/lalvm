@@ -11,9 +11,13 @@
 -- RUN: %not %{bind} 2>&1 | %FileCheck %s --check-prefix=MISSING
 -- RUN: %not %{bind} --bind-input %t.settings.mlir 2>&1 | %FileCheck %s --check-prefix=DUP
 
+-- RUN: sed 's/spec = "[0-9a-f]*"/spec = "0000000000000000000000000000000000000000000000000000000000000000"/' %t.limits.mlir > %t.stale.mlir
+-- RUN: %not %{bind} --bind-input %t.stale.mlir 2>&1 | %FileCheck %s --check-prefix=HASH
+
 -- CHECK: llvm.call @_ada_bind_compiled() : () -> i32
 -- MISSING: settings.mlir: missing compiled module @limits
 -- DUP: duplicate provider for @settings
+-- HASH: settings.mlir: fingerprint mismatch for @limits
 
 with Settings;
 
