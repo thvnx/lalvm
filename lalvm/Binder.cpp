@@ -199,8 +199,16 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
                : mlir::DictionaryAttr{};
   if (!fingerprints)
     return error("missing Ada fingerprints (emit the MLIR with -g)");
-  if (metadata.get("ada.unit"))
+  if (!fingerprints.get("spec") && !fingerprints.get("body"))
+    return error("missing Ada unit parts");
+  if (auto attr = metadata.get("ada.unit")) {
+    auto imports = mlir::dyn_cast<mlir::ada::LibraryUnitAttr>(attr);
+    if (!imports)
+      return error("invalid ada.unit attribute");
+    if (imports.getFlags() != mlir::ada::LibraryUnitFlags::None)
+      return error("binding elaboration controls is not supported");
     return error("binding a main with imports is not supported");
+  }
   return CompiledUnit{std::move(module), fingerprints};
 }
 
