@@ -227,10 +227,18 @@ mlir::OwningOpRef<mlir::ModuleOp> lalvm::bind(mlir::MLIRContext &context,
     return nullptr;
   }
   if (profile.getNumResults()) {
-    frontend::emitErrorDiag(mainPath + ": expected a procedure main");
-    return nullptr;
+    auto result = mlir::dyn_cast<mlir::ada::QualType>(profile.getResult(0));
+    auto root = result ? mlir::ada::rootOfAdaType(subp, result.getAdaType())
+                       : mlir::ada::TypeOp{};
+    if (profile.getNumResults() != 1 || !root ||
+        root.getSymName() != "standard.integer" ||
+        !result.getMlirType().isInteger(32)) {
+      frontend::emitErrorDiag(mainPath +
+                              ": the main function must return Integer");
+      return nullptr;
+    }
   }
   return emitBindModule(context,
                         Program{name.str(), subp.getMangledName(),
-                                false, subp.getLoc()});
+                                profile.getNumResults() != 0, subp.getLoc()});
 }

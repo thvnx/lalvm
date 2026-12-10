@@ -3,6 +3,9 @@
 
 -- RUN: %lalvm --bind --emit=llvm %s | %FileCheck %s
 
+-- RUN: %lalvm -g --emit=mlir %s -o %t.mlir
+-- RUN: %lalvm --bind --emit=llvm %t.mlir | %FileCheck %s
+
 -- A function returning a subtype of Integer can be binded.
 
 -- CHECK: define i32 @main(
