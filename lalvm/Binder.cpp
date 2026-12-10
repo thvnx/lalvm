@@ -15,6 +15,8 @@
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/Verifier.h"
 
+#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Path.h"
@@ -177,6 +179,13 @@ namespace {
 struct CompiledUnit {
   mlir::OwningOpRef<mlir::ModuleOp> module;
   mlir::DictionaryAttr fingerprints;
+  mlir::ada::LibraryUnitAttr unitRecord;
+  std::string path;
+
+  mlir::LogicalResult error(const llvm::Twine &message) const {
+    frontend::emitErrorDiag(path + ": " + message);
+    return mlir::failure();
+  }
 };
 
 mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
@@ -184,12 +193,11 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
   mlir::OwningOpRef<mlir::ModuleOp> module;
   if (lalvm::loadMLIRFile(path, context, module))
     return mlir::failure();
-  auto error = [&](const llvm::Twine &message) {
-    frontend::emitErrorDiag(path + ": " + message);
+  if (!module.get().getName()) {
+    frontend::emitErrorDiag(path +
+                            ": compiled module must have a library unit name");
     return mlir::failure();
-  };
-  if (!module.get().getName())
-    return error("compiled module must have a library unit name");
+  }
   auto loc = mlir::dyn_cast<mlir::FusedLoc>(module.get().getLoc());
   auto metadata =
       loc ? mlir::dyn_cast_if_present<mlir::DictionaryAttr>(loc.getMetadata())
@@ -197,32 +205,82 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
   auto fingerprints =
       metadata ? metadata.getAs<mlir::DictionaryAttr>("ada.fingerprint")
                : mlir::DictionaryAttr{};
-  if (!fingerprints)
-    return error("missing Ada fingerprints (emit the MLIR with -g)");
-  if (!fingerprints.get("spec") && !fingerprints.get("body"))
-    return error("missing Ada unit parts");
-  if (auto attr = metadata.get("ada.unit")) {
-    auto imports = mlir::dyn_cast<mlir::ada::LibraryUnitAttr>(attr);
-    if (!imports)
-      return error("invalid ada.unit attribute");
-    if (imports.getFlags() != mlir::ada::LibraryUnitFlags::None)
-      return error("binding elaboration controls is not supported");
-    return error("binding a main with imports is not supported");
-  }
-  return CompiledUnit{std::move(module), fingerprints};
+  auto unitRecord = metadata
+                        ? metadata.getAs<mlir::ada::LibraryUnitAttr>("ada.unit")
+                        : mlir::ada::LibraryUnitAttr{};
+  return CompiledUnit{std::move(module), fingerprints, unitRecord, path.str()};
 }
 
+mlir::LogicalResult checkImports(CompiledUnit &main,
+                                 llvm::StringMap<CompiledUnit> &units) {
+  llvm::SmallSetVector<CompiledUnit *, 8> worklist;
+  worklist.insert(&main);
+  // Read each record once, but check every edge, including shared dependencies.
+  for (size_t i = 0; i < worklist.size(); ++i) {
+    auto *unit = worklist[i];
+    if (!unit->fingerprints)
+      return unit->error("missing Ada fingerprints (emit the MLIR with -g)");
+    auto record = unit->unitRecord;
+    if (!record)
+      continue;
+    if (record.getFlags() != mlir::ada::LibraryUnitFlags::None)
+      return unit->error("binding elaboration controls is not supported");
+    for (bool body : {false, true}) {
+      auto deps = body ? record.getBody() : record.getSpec();
+      if (!deps)
+        continue;
+      for (auto dep : deps.getAsRange<mlir::ada::UnitDependencyAttr>()) {
+        auto name = dep.getUnit().getValue();
+        if (dep.getKind() != mlir::ada::UnitDependencyKind::Import) {
+          return unit->error("invalid or unsupported import of @" + name);
+        }
+        auto it = units.find(name);
+        if (it == units.end())
+          return unit->error("missing compiled module @" + name +
+                             " imported by " + (body ? "body" : "spec") +
+                             " of @" + unit->module.get().getName().value());
+        auto &provider = it->second;
+        worklist.insert(&provider);
+      }
+    }
+  }
+
+  return mlir::success();
+}
 } // namespace
 
-mlir::OwningOpRef<mlir::ModuleOp> lalvm::bind(mlir::MLIRContext &context,
-                                              llvm::StringRef mainPath) {
-  auto unit = loadCompiledUnit(context, mainPath);
-  if (mlir::failed(unit))
+mlir::OwningOpRef<mlir::ModuleOp>
+lalvm::bind(mlir::MLIRContext &context, llvm::StringRef mainPath,
+            llvm::ArrayRef<std::string> candidates) {
+  llvm::StringMap<CompiledUnit> units;
+  auto load = [&](llvm::StringRef path) -> CompiledUnit * {
+    auto unit = loadCompiledUnit(context, path);
+    if (mlir::failed(unit))
+      return nullptr;
+    auto name = unit->module.get().getName().value();
+    auto [it, inserted] = units.try_emplace(name, std::move(*unit));
+    if (!inserted) {
+      frontend::emitErrorDiag(path + ": duplicate provider for @" + name +
+                              " (also in " + it->second.path + ")");
+      return nullptr;
+    }
+    return &it->second;
+  };
+
+  auto *main = load(mainPath);
+  if (!main)
     return nullptr;
-  auto module = *unit->module;
+  for (const auto &path : candidates)
+    if (!load(path))
+      return nullptr;
+
+  if (mlir::failed(checkImports(*main, units)))
+    return nullptr;
+
+  auto module = *main->module;
   auto name = module.getName().value();
   auto subp = module.lookupSymbol<mlir::ada::SubpOp>(name);
-  if (!unit->fingerprints.get("body") || !subp || !subp.isPublic() ||
+  if (!main->fingerprints.get("body") || !subp || !subp.isPublic() ||
       subp.isExternal()) {
     frontend::emitErrorDiag(
         mainPath + ": the main unit must be a library subprogram body");

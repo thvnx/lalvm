@@ -90,6 +90,11 @@ static cl::opt<bool> bindAction(
     cl::desc("Emit the bind module of the program whose main unit is given"),
     cl::init(false), cl::cat(lalvmCategory));
 
+static cl::list<std::string>
+    bindInputs("bind-input",
+               cl::desc("Candidate compiled Ada MLIR module for binding"),
+               cl::value_desc("file.mlir"), cl::cat(lalvmCategory));
+
 static cl::opt<std::string>
     outputFilename("o",
                    cl::desc("Output filename (default: stdout, or the input "
@@ -417,6 +422,11 @@ int main(int argc, char **argv) {
                          ? inputType == InputType::MLIR
                          : llvm::StringRef(inputFilename).ends_with(".mlir");
 
+  if (!bindInputs.empty() && (!bindAction || !isMLIRInput)) {
+    frontend::emitErrorDiag("--bind-input requires --bind with an MLIR main");
+    return 1;
+  }
+
   if (!isMLIRInput && inputFilename == "-" && !projectFile.empty()) {
     frontend::emitErrorDiag("can't read standard input when -P is used");
     return 1;
@@ -453,10 +463,11 @@ int main(int argc, char **argv) {
 
   if (isMLIRInput) {
     if (bindAction) {
-      module = lalvm::bind(context, inputFilename);
+      module = lalvm::bind(context, inputFilename, bindInputs);
       if (!module)
         return 1;
-    } else if (int error = lalvm::loadMLIRFile(inputFilename, context, module)) {
+    } else if (int error =
+                   lalvm::loadMLIRFile(inputFilename, context, module)) {
       return error;
     }
   } else {

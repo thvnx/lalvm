@@ -24,8 +24,10 @@ mlir::OwningOpRef<mlir::ModuleOp> bind(mlir::MLIRContext &context,
                                        ada_node &compilationUnit);
 
 /// Build the same startup module from the compiled Ada MLIR at `mainPath`.
+/// Resolve its imports from the supplied candidate modules.
 mlir::OwningOpRef<mlir::ModuleOp> bind(mlir::MLIRContext &context,
-                                       llvm::StringRef mainPath);
+                                       llvm::StringRef mainPath,
+                                       llvm::ArrayRef<std::string> candidates);
 
 } // namespace lalvm
 
