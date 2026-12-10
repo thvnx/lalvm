@@ -453,11 +453,12 @@ int main(int argc, char **argv) {
 
   if (isMLIRInput) {
     if (bindAction) {
-      frontend::emitErrorDiag("can't bind when the input is MLIR");
-      return 1;
-    }
-    if (int error = lalvm::loadMLIRFile(inputFilename, context, module))
+      module = lalvm::bind(context, inputFilename);
+      if (!module)
+        return 1;
+    } else if (int error = lalvm::loadMLIRFile(inputFilename, context, module)) {
       return error;
+    }
   } else {
     libadalang::AdaAST ast(inputFilename, projectFile);
     if (ast.emitParserDiagnostics())

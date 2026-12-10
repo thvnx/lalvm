@@ -2,6 +2,7 @@
 // Copyright (c) 2026 The LALVM Project
 
 #include "lalvm/Binder.h"
+#include "lalvm/Support.h"
 
 #include "ada/Dialect.h"
 #include "frontend/AST.h"
@@ -170,4 +171,66 @@ mlir::OwningOpRef<mlir::ModuleOp> lalvm::bind(mlir::MLIRContext &context,
   if (!program)
     return nullptr;
   return emitBindModule(context, *program);
+}
+
+namespace {
+struct CompiledUnit {
+  mlir::OwningOpRef<mlir::ModuleOp> module;
+  mlir::DictionaryAttr fingerprints;
+};
+
+mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
+                                               llvm::StringRef path) {
+  mlir::OwningOpRef<mlir::ModuleOp> module;
+  if (lalvm::loadMLIRFile(path, context, module))
+    return mlir::failure();
+  auto error = [&](const llvm::Twine &message) {
+    frontend::emitErrorDiag(path + ": " + message);
+    return mlir::failure();
+  };
+  if (!module.get().getName())
+    return error("compiled module must have a library unit name");
+  auto loc = mlir::dyn_cast<mlir::FusedLoc>(module.get().getLoc());
+  auto metadata =
+      loc ? mlir::dyn_cast_if_present<mlir::DictionaryAttr>(loc.getMetadata())
+          : mlir::DictionaryAttr{};
+  auto fingerprints =
+      metadata ? metadata.getAs<mlir::DictionaryAttr>("ada.fingerprint")
+               : mlir::DictionaryAttr{};
+  if (!fingerprints)
+    return error("missing Ada fingerprints (emit the MLIR with -g)");
+  if (metadata.get("ada.unit"))
+    return error("binding a main with imports is not supported");
+  return CompiledUnit{std::move(module), fingerprints};
+}
+
+} // namespace
+
+mlir::OwningOpRef<mlir::ModuleOp> lalvm::bind(mlir::MLIRContext &context,
+                                              llvm::StringRef mainPath) {
+  auto unit = loadCompiledUnit(context, mainPath);
+  if (mlir::failed(unit))
+    return nullptr;
+  auto module = *unit->module;
+  auto name = module.getName().value();
+  auto subp = module.lookupSymbol<mlir::ada::SubpOp>(name);
+  if (!unit->fingerprints.get("body") || !subp || !subp.isPublic() ||
+      subp.isExternal()) {
+    frontend::emitErrorDiag(
+        mainPath + ": the main unit must be a library subprogram body");
+    return nullptr;
+  }
+  auto profile = subp.getFunctionType();
+  if (profile.getNumInputs()) {
+    frontend::emitErrorDiag(mainPath +
+                            ": the main subprogram cannot have parameters");
+    return nullptr;
+  }
+  if (profile.getNumResults()) {
+    frontend::emitErrorDiag(mainPath + ": expected a procedure main");
+    return nullptr;
+  }
+  return emitBindModule(context,
+                        Program{name.str(), subp.getMangledName(),
+                                false, subp.getLoc()});
 }

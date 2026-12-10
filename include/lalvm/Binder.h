@@ -14,21 +14,18 @@ class ModuleOp;
 
 namespace lalvm {
 
-/// Bind `compilationUnit` to a main program. This function emits the bind
-/// module as plain LLVM dialect, defining `main`, the entry point a C runtime
-/// startup calls. `main` calls the main subprogram from `compilationUnit` and
-/// returns an exit status: an Integer for a function returning one, or 0 for a
-/// procedure.
+/// Build the LLVM dialect startup module for a parameterless library subprogram
+/// in the Ada AST (@rm{10-2}). Its C `main` calls the subprogram and returns
+/// zero for a procedure or the function result (Integer or a subtype).
 ///
-/// The main unit must be the body of a library-level subprogram, parameterless,
-/// and return Integer or one of its subtypes. @rm{10-2} only requires
-/// parameterless library procedures, everything else is implementation defined.
-///
-/// @todo The binder should also handle the following aspects: elaboration,
-/// runtime initialization and finalization, storage of command line arguments,
-/// consistency of timestamps/versions, and so on.
+/// @todo Handle elaboration, runtime initialization and finalization, command
+/// line arguments, and timestamp and version checks.
 mlir::OwningOpRef<mlir::ModuleOp> bind(mlir::MLIRContext &context,
                                        ada_node &compilationUnit);
+
+/// Build the same startup module from the compiled Ada MLIR at `mainPath`.
+mlir::OwningOpRef<mlir::ModuleOp> bind(mlir::MLIRContext &context,
+                                       llvm::StringRef mainPath);
 
 } // namespace lalvm
 

@@ -2,6 +2,8 @@
 -- Copyright (c) 2026 The LALVM Project
 
 -- RUN: %lalvm --bind --emit=mlir %s | %FileCheck %s --check-prefix=MLIR
+-- RUN: %lalvm -g --emit=mlir %s -o %t.mlir
+-- RUN: %lalvm --bind --emit=mlir %t.mlir | %FileCheck %s --check-prefix=MLIR
 -- RUN: %lalvm --bind --emit=llvm %s | %FileCheck %s --check-prefix=LLVM
 -- RUN: %lalvm --bind --emit=asm %s -o - | %FileCheck %s --check-prefix=ASM
 
