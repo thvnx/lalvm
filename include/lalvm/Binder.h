@@ -19,7 +19,7 @@ namespace lalvm {
 /// zero for a procedure or the function result (Integer or a subtype).
 ///
 /// @todo Handle elaboration, runtime initialization and finalization, command
-/// line arguments, and timestamp and version checks.
+/// line arguments, and version checks.
 mlir::OwningOpRef<mlir::ModuleOp> bind(mlir::MLIRContext &context,
                                        ada_node &compilationUnit);
 

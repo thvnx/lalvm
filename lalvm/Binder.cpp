@@ -19,6 +19,7 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
 #include <cstdlib>
@@ -178,6 +179,7 @@ mlir::OwningOpRef<mlir::ModuleOp> lalvm::bind(mlir::MLIRContext &context,
 namespace {
 struct CompiledUnit {
   mlir::OwningOpRef<mlir::ModuleOp> module;
+  llvm::sys::TimePoint<> modified;
   mlir::DictionaryAttr fingerprints;
   mlir::ada::LibraryUnitAttr unitRecord;
   std::string path;
@@ -191,6 +193,11 @@ struct CompiledUnit {
 mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
                                                llvm::StringRef path) {
   mlir::OwningOpRef<mlir::ModuleOp> module;
+  llvm::sys::fs::file_status status;
+  if (auto ec = llvm::sys::fs::status(path, status)) {
+    frontend::emitErrorDiag(path + ": " + ec.message());
+    return mlir::failure();
+  }
   if (lalvm::loadMLIRFile(path, context, module))
     return mlir::failure();
   if (!module.get().getName()) {
@@ -208,7 +215,8 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
   auto unitRecord = metadata
                         ? metadata.getAs<mlir::ada::LibraryUnitAttr>("ada.unit")
                         : mlir::ada::LibraryUnitAttr{};
-  return CompiledUnit{std::move(module), fingerprints, unitRecord, path.str()};
+  return CompiledUnit{std::move(module), status.getLastModificationTime(),
+                      fingerprints, unitRecord, path.str()};
 }
 
 mlir::LogicalResult checkImports(CompiledUnit &main,
@@ -249,6 +257,8 @@ mlir::LogicalResult checkImports(CompiledUnit &main,
         std::string edge = ("@" + name + " (" + provider.path + ")").str();
         if (declaration != dep.getFingerprint())
           return unit->error("fingerprint mismatch for " + edge);
+        if (provider.modified > unit->modified)
+          return unit->error("imported module is newer: " + edge);
       }
     }
   }

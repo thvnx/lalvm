@@ -14,10 +14,14 @@
 -- RUN: sed 's/spec = "[0-9a-f]*"/spec = "0000000000000000000000000000000000000000000000000000000000000000"/' %t.limits.mlir > %t.stale.mlir
 -- RUN: %not %{bind} --bind-input %t.stale.mlir 2>&1 | %FileCheck %s --check-prefix=HASH
 
+-- RUN: touch -t 200001010000 %t.settings.mlir
+-- RUN: %not %{bind} --bind-input %t.limits.mlir 2>&1 | %FileCheck %s --check-prefix=TIME
+
 -- CHECK: llvm.call @_ada_bind_compiled() : () -> i32
 -- MISSING: settings.mlir: missing compiled module @limits
 -- DUP: duplicate provider for @settings
 -- HASH: settings.mlir: fingerprint mismatch for @limits
+-- TIME: settings.mlir: imported module is newer: @limits
 
 with Settings;
 
