@@ -15,6 +15,7 @@
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/Verifier.h"
 
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -22,9 +23,9 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
-#include <cstdlib>
 #include <optional>
 #include <string>
+#include <utility>
 
 /// @todo Handle elaboration order: the closure of the main unit (its `with`
 /// clauses, transitively, through the project's unit provider) (@rm{10-2},
@@ -97,19 +98,18 @@ static std::optional<Program> describeProgram(mlir::MLIRContext &context,
   ada_base_subp_body_f_subp_spec(&body, &spec);
 
   ada_node_array params = nullptr;
-  if (ada_base_subp_spec_p_params(&spec, &params) && params->n > 0) {
-    ada_node first = params->items[0];
-    ada_node_array_dec_ref(params);
-    return error(first, "the main subprogram cannot have parameters");
-  }
-  if (params)
-    ada_node_array_dec_ref(params);
+  if (!ada_base_subp_spec_p_params(&spec, &params) || !params)
+    return error(spec, "failed to get subprogram parameters");
+  auto paramsGuard = llvm::scope_exit([&] { ada_node_array_dec_ref(params); });
+  if (params->n > 0)
+    return error(params->items[0],
+                 "the main subprogram cannot have parameters");
 
   auto resultType = libadalang::subpResultType(spec);
   if (resultType && !isStandardInteger(resultType.value()))
     return error(resultType.value(), "the main function must return Integer");
 
-  auto defName = libadalang::declDefiningName(body);
+  auto defName = libadalang::libraryUnitName(body);
   if (!defName)
     return std::nullopt;
   std::string symbol =
