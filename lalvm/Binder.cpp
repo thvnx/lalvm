@@ -219,6 +219,35 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
                       fingerprints, unitRecord, path.str()};
 }
 
+std::optional<Program> describeProgram(const CompiledUnit &main) {
+  auto error = [&](const llvm::Twine &message) {
+    frontend::emitErrorDiag(main.path + ": " + message);
+    return std::nullopt;
+  };
+
+  auto module = *main.module;
+  auto name = module.getName().value();
+  auto subp = module.lookupSymbol<mlir::ada::SubpOp>(name);
+  if (!main.fingerprints.get("body") || !subp || !subp.isPublic() ||
+      subp.isExternal())
+    return error("the main unit must be a library subprogram body");
+
+  auto profile = subp.getFunctionType();
+  if (profile.getNumInputs())
+    return error("the main subprogram cannot have parameters");
+  if (profile.getNumResults()) {
+    auto result = mlir::dyn_cast<mlir::ada::QualType>(profile.getResult(0));
+    auto root = result ? mlir::ada::rootOfAdaType(subp, result.getAdaType())
+                       : mlir::ada::TypeOp{};
+    if (profile.getNumResults() != 1 || !root ||
+        root.getSymName() != "standard.integer" ||
+        !result.getMlirType().isInteger(32))
+      return error("the main function must return Integer");
+  }
+  return Program{name.str(), subp.getMangledName(), subp.isFunction(),
+                 subp.getLoc()};
+}
+
 mlir::FailureOr<const CompiledUnit *>
 checkImport(const CompiledUnit &unit, mlir::ada::UnitDependencyAttr dep,
             bool body, const llvm::StringMap<CompiledUnit> &units) {
@@ -305,34 +334,8 @@ lalvm::bind(mlir::MLIRContext &context, llvm::StringRef mainPath,
   if (mlir::failed(checkImports(*main, units)))
     return nullptr;
 
-  auto module = *main->module;
-  auto name = module.getName().value();
-  auto subp = module.lookupSymbol<mlir::ada::SubpOp>(name);
-  if (!main->fingerprints.get("body") || !subp || !subp.isPublic() ||
-      subp.isExternal()) {
-    frontend::emitErrorDiag(
-        mainPath + ": the main unit must be a library subprogram body");
+  auto program = describeProgram(*main);
+  if (!program)
     return nullptr;
-  }
-  auto profile = subp.getFunctionType();
-  if (profile.getNumInputs()) {
-    frontend::emitErrorDiag(mainPath +
-                            ": the main subprogram cannot have parameters");
-    return nullptr;
-  }
-  if (profile.getNumResults()) {
-    auto result = mlir::dyn_cast<mlir::ada::QualType>(profile.getResult(0));
-    auto root = result ? mlir::ada::rootOfAdaType(subp, result.getAdaType())
-                       : mlir::ada::TypeOp{};
-    if (profile.getNumResults() != 1 || !root ||
-        root.getSymName() != "standard.integer" ||
-        !result.getMlirType().isInteger(32)) {
-      frontend::emitErrorDiag(mainPath +
-                              ": the main function must return Integer");
-      return nullptr;
-    }
-  }
-  return emitBindModule(context,
-                        Program{name.str(), subp.getMangledName(),
-                                profile.getNumResults() != 0, subp.getLoc()});
+  return emitBindModule(context, *program);
 }
