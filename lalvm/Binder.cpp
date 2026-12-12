@@ -219,9 +219,37 @@ mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
                       fingerprints, unitRecord, path.str()};
 }
 
-mlir::LogicalResult checkImports(CompiledUnit &main,
-                                 llvm::StringMap<CompiledUnit> &units) {
-  llvm::SmallSetVector<CompiledUnit *, 8> worklist;
+mlir::FailureOr<const CompiledUnit *>
+checkImport(const CompiledUnit &unit, mlir::ada::UnitDependencyAttr dep,
+            bool body, const llvm::StringMap<CompiledUnit> &units) {
+  auto name = dep.getUnit().getValue();
+  if (dep.getKind() != mlir::ada::UnitDependencyKind::Import)
+    return unit.error("invalid or unsupported import of @" + name);
+  auto it = units.find(name);
+  if (it == units.end())
+    return unit.error("missing compiled module @" + name + " imported by " +
+                      (body ? "body" : "spec") + " of @" +
+                      unit.module.get().getName().value());
+
+  const auto &provider = it->second;
+  if (!provider.fingerprints)
+    return provider.error("missing Ada fingerprints (emit the MLIR with -g)");
+  auto declaration = provider.fingerprints.get("spec");
+  if (!declaration)
+    declaration = provider.fingerprints.get("body");
+  auto error = [&](llvm::StringRef message) {
+    return unit.error(message + "@" + name + " (" + provider.path + ")");
+  };
+  if (declaration != dep.getFingerprint())
+    return error("fingerprint mismatch for ");
+  if (provider.modified > unit.modified)
+    return error("imported module is newer: ");
+  return &provider;
+}
+
+mlir::LogicalResult checkImports(const CompiledUnit &main,
+                                 const llvm::StringMap<CompiledUnit> &units) {
+  llvm::SmallSetVector<const CompiledUnit *, 8> worklist;
   if (!main.fingerprints)
     return main.error("missing Ada fingerprints (emit the MLIR with -g)");
   worklist.insert(&main);
@@ -238,31 +266,13 @@ mlir::LogicalResult checkImports(CompiledUnit &main,
       if (!deps)
         continue;
       for (auto dep : deps.getAsRange<mlir::ada::UnitDependencyAttr>()) {
-        auto name = dep.getUnit().getValue();
-        if (dep.getKind() != mlir::ada::UnitDependencyKind::Import) {
-          return unit->error("invalid or unsupported import of @" + name);
-        }
-        auto it = units.find(name);
-        if (it == units.end())
-          return unit->error("missing compiled module @" + name +
-                             " imported by " + (body ? "body" : "spec") +
-                             " of @" + unit->module.get().getName().value());
-        auto &provider = it->second;
-        if (worklist.insert(&provider) && !provider.fingerprints)
-          return provider.error(
-              "missing Ada fingerprints (emit the MLIR with -g)");
-        auto declaration = provider.fingerprints.get("spec");
-        if (!declaration)
-          declaration = provider.fingerprints.get("body");
-        std::string edge = ("@" + name + " (" + provider.path + ")").str();
-        if (declaration != dep.getFingerprint())
-          return unit->error("fingerprint mismatch for " + edge);
-        if (provider.modified > unit->modified)
-          return unit->error("imported module is newer: " + edge);
+        auto provider = checkImport(*unit, dep, body, units);
+        if (mlir::failed(provider))
+          return mlir::failure();
+        worklist.insert(provider.value());
       }
     }
   }
-
   return mlir::success();
 }
 } // namespace
