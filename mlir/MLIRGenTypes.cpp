@@ -428,7 +428,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   if (!ada_base_type_decl_p_comp_type(&type_decl, /*is_subscript=*/false,
                                       &libadalang::kNullOrigin, &comp_type) ||
       ada_node_is_null(&comp_type))
-    return mlir::failure();
+    return mlir::emitError(location, "failed to resolve array component type");
 
   // @todo Add support to non-scalar component arrays.
   if (!libadalang::isNumericTypeDecl(comp_type) &&
@@ -450,7 +450,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   if (!ada_base_type_decl_p_index_type(&type_decl, /*dim=*/0,
                                        &libadalang::kNullOrigin, &index_type) ||
       ada_node_is_null(&index_type))
-    return mlir::failure();
+    return mlir::emitError(location, "failed to resolve array index type");
 
   mlir::Type indexType = getMLIRTypeFromDecl(index_type, location);
   if (!indexType)
@@ -476,10 +476,12 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   if (!libadalang::isStaticExpr(lo_node) || !libadalang::isStaticExpr(hi_node))
     return mlir::emitError(location,
                            "array index constraint bounds must be static");
+  // Libadalang 26 cannot evaluate some static expressions, including `mod`.
   auto lo = libadalang::evalExprAsInt(lo_node);
   auto hi = libadalang::evalExprAsInt(hi_node);
   if (!lo || !hi)
-    return mlir::failure();
+    return mlir::emitError(loc(!lo ? lo_node : hi_node),
+                           "failed to evaluate array bound");
 
   auto extent = mlir::ada::arrayExtent(lo.value(), hi.value());
   if (!extent)
