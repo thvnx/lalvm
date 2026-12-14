@@ -30,8 +30,10 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/Path.h"
 #include <memory>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -95,25 +97,32 @@ static bool isModularQualType(mlir::Operation *from, ada::QualType qual) {
   return static_cast<bool>(ada::modulusOfAdaType(from, qual.getAdaType()));
 }
 
-/// Address of a private, NUL-terminated constant holding `fileName`, for the
-/// `file` argument of the runtime raise. lalvm compiles one source unit per
-/// run, so all checks share a single `@lalvm.file` global, created on first
-/// use and reused after.
+/// A module can contain checks from both a package spec and its body.
+/// Reuse one private string per source file.
 static mlir::Value emitFileNamePtr(mlir::OpBuilder &rewriter,
                                    mlir::Location loc, mlir::ModuleOp module,
                                    llvm::StringRef fileName) {
-  auto global = module.lookupSymbol<LLVM::GlobalOp>("lalvm.file");
-  if (!global) {
-    std::string data = fileName.str();
-    data.push_back('\0');
-    return LLVM::createGlobalString(loc, rewriter, "lalvm.file", data,
-                                    LLVM::Linkage::Private);
+  std::string data = fileName.str();
+  data.push_back('\0');
+  auto value = rewriter.getStringAttr(data);
+  LLVM::GlobalOp global;
+  auto conflicts = [&](llvm::StringRef name) {
+    auto *symbol = module.lookupSymbol(name);
+    global = mlir::dyn_cast_or_null<LLVM::GlobalOp>(symbol);
+    return symbol &&
+           !(global && global.getLinkage() == LLVM::Linkage::Private &&
+             global.getConstant() && global.getValueOrNull() == value);
+  };
+
+  llvm::SmallString<32> name("lalvm.file");
+  if (conflicts(name)) {
+    unsigned suffix = 0;
+    name = SymbolTable::generateSymbolName<32>(name, conflicts, suffix);
   }
-  auto ptrTy = LLVM::LLVMPointerType::get(rewriter.getContext());
-  mlir::Value base =
-      LLVM::AddressOfOp::create(rewriter, loc, ptrTy, global.getSymNameAttr());
-  return LLVM::GEPOp::create(rewriter, loc, ptrTy, global.getGlobalType(), base,
-                             llvm::ArrayRef<LLVM::GEPArg>{0, 0});
+  if (global)
+    return LLVM::AddressOfOp::create(rewriter, loc, global);
+  return LLVM::createGlobalString(loc, rewriter, name, data,
+                                  LLVM::Linkage::Private);
 }
 
 static mlir::LogicalResult
