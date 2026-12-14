@@ -12,9 +12,23 @@ namespace libadalang = frontend::libadalang;
 
 namespace lalvm::mlirgen {
 
-void MLIRGenImpl::anchorPendingLabels() {
+void MLIRGenImpl::anchorPendingLabels(mlir::Region &body) {
+  if (pendingLabels.empty())
+    return;
+
+  // Only surviving blocks can anchor labels. Diagnose the others in source
+  // order.
+  llvm::SmallPtrSet<mlir::Block *, 8> live;
+  for (mlir::Block &block : body)
+    live.insert(&block);
+
   mlir::MLIRContext *ctx = builder.getContext();
   for (auto &[blk, name, labelLoc] : pendingLabels) {
+    if (!live.contains(blk)) {
+      mlir::emitWarning(labelLoc, "unreachable code");
+      continue;
+    }
+
     // Find an anchor for the label's low_pc: skip null operations and
     // promotable reads and writes, then chase a branch block to its target.
     // Consecutive labels may share an anchor, each with its own marker.

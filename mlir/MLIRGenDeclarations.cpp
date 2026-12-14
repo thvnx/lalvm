@@ -3,6 +3,8 @@
 
 #include "MLIRGenImpl.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/IR/PatternMatch.h"
+#include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/SaveAndRestore.h"
 
@@ -588,7 +590,11 @@ mlir::Operation *MLIRGenImpl::mlirGenSubpBody(ada_node &subp_body) {
     mlir::ada::ReturnOp::create(builder, loc(expr), retVal.value());
   }
 
-  anchorPendingLabels();
+  // A label after a terminator may be reachable only from dead code.
+  mlir::IRRewriter rewriter(builder);
+  (void)mlir::eraseUnreachableBlocks(rewriter, subp.getBody(),
+                                     /*recurse=*/false);
+  anchorPendingLabels(subp.getBody());
   return subp;
 }
 

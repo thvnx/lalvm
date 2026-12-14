@@ -617,9 +617,9 @@ private:
   /// emit the body.
   mlir::Operation *mlirGenSubpBody(ada_node &subp_body);
 
-  /// Fuse each label recorded in `pendingLabels` as a `DILabelRef` marker onto
-  /// its anchor op, keeping the op's own loc as the fused inner.
-  void anchorPendingLabels();
+  /// Warn about unreachable labels and fuse each remaining `DILabelRef`
+  /// marker onto its anchor op, keeping the op's own loc as the fused inner.
+  void anchorPendingLabels(mlir::Region &body);
 
   /// Lower an Ada block statement (ada_begin_block or ada_decl_block). The
   /// block dissolves into the enclosing region: its locals and statements are
