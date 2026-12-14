@@ -398,13 +398,16 @@ std::string libadalang::textToString(ada_text &text) {
   return result;
 }
 
-std::string libadalang::unitFilename(const ada_node &node) {
-  // const_cast: the Libadalang C API has no const-qualified overloads.
-  char *filename =
-      ada_unit_filename(ada_node_unit(const_cast<ada_node *>(&node)));
+static std::string getUnitFilename(ada_analysis_unit unit) {
+  char *filename = ada_unit_filename(unit);
   std::string result = filename ? filename : "";
   free(filename);
   return result;
+}
+
+std::string libadalang::unitFilename(const ada_node &node) {
+  // const_cast: the Libadalang C API has no const-qualified overloads.
+  return getUnitFilename(ada_node_unit(const_cast<ada_node *>(&node)));
 }
 
 std::optional<std::string>
@@ -503,24 +506,40 @@ mlir::Diagnostic &libadalang::operator<<(mlir::Diagnostic &diag,
   return diag << buf;
 }
 
+static bool emitUnitParserDiagnostics(ada_analysis_unit unit) {
+  if (!unit)
+    return false;
+
+  frontend::DiagnosticPrinter printer;
+  if (ada_unit_diagnostic_count(unit)) {
+    // Report only the first error to avoid cascading diagnostics.
+    ada_diagnostic diag;
+    if (ada_unit_diagnostic(unit, 0, &diag))
+      printer.emitDiag(getUnitFilename(unit), diag);
+    return true;
+  }
+
+  // An empty compilation is legal (@rm{10-1-1}), but the driver needs a unit.
+  ada_node root = {};
+  ada_unit_root(unit, &root);
+  if (ada_node_is_null(&root) ||
+      ada_node_kind(&root) != ada_compilation_unit_list ||
+      ada_node_children_count(&root) != 0)
+    return false;
+
+  printer.emitDiag(getUnitFilename(unit), 1, 1, mlir::DiagnosticSeverity::Error,
+                   "compilation unit expected");
+  return true;
+}
+
 bool libadalang::AdaAST::emitParserDiagnostics() const {
-  return libadalang::emitParserDiagnostics(root);
+  // A syntax error can leave the unit without a root node.
+  return emitUnitParserDiagnostics(unit);
 }
 
 bool libadalang::emitParserDiagnostics(const ada_node &node) {
-  ada_analysis_unit unit = ada_node_unit(const_cast<ada_node *>(&node));
-  if (!unit)
-    return false;
-  unsigned count = ada_unit_diagnostic_count(unit);
-  if (count == 0)
-    return false;
-
-  // Only the first diagnostic is reported: parse errors are often cascading,
-  // and showing just the root cause is less noisy.
-  ada_diagnostic diag;
-  if (ada_unit_diagnostic(unit, 0, &diag))
-    frontend::DiagnosticPrinter().emitDiag(unitFilename(node), diag);
-  return true;
+  return emitUnitParserDiagnostics(
+      ada_node_unit(const_cast<ada_node *>(&node)));
 }
 
 bool libadalang::isBaseTypeDecl(ada_node &node) {

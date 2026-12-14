@@ -47,6 +47,10 @@ public:
   void emitDiag(ada_node &node, mlir::DiagnosticSeverity severity,
                 llvm::StringRef msg) const;
 
+  /// Print a diagnostic at `line`:`col` of `filename` (printed as basename).
+  void emitDiag(llvm::StringRef filename, unsigned line, unsigned col,
+                mlir::DiagnosticSeverity severity, llvm::StringRef msg) const;
+
   /// Print a driver diagnostic, which has no source location, as
   /// "lalvm: severity: message".
   /// @param severity Severity to print.

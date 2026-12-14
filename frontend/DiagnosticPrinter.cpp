@@ -37,12 +37,9 @@ static void printPrefix(llvm::StringRef filename, unsigned line, unsigned col) {
 
 void frontend::DiagnosticPrinter::emitDiag(llvm::StringRef filename,
                                            ada_diagnostic &diag) const {
-  printPrefix(llvm::sys::path::filename(filename), diag.sloc_range.start.line,
-              diag.sloc_range.start.column);
-
-  printSeverity(mlir::DiagnosticSeverity::Error);
-
-  llvm::errs() << libadalang::textToString(diag.message) << "\n";
+  const auto &start = diag.sloc_range.start;
+  emitDiag(filename, start.line, start.column, mlir::DiagnosticSeverity::Error,
+           libadalang::textToString(diag.message));
 }
 
 /// Render a solver-diagnostic argument. These are usually entities (type or
@@ -91,8 +88,15 @@ void frontend::DiagnosticPrinter::emitDiag(ada_node &node,
                                            llvm::StringRef msg) const {
   ada_source_location_range sloc = {{0, 0}, {0, 0}};
   ada_node_sloc_range(&node, &sloc);
-  printPrefix(llvm::sys::path::filename(libadalang::unitFilename(node)),
-              sloc.start.line, sloc.start.column);
+  emitDiag(libadalang::unitFilename(node), sloc.start.line, sloc.start.column,
+           severity, msg);
+}
+
+void frontend::DiagnosticPrinter::emitDiag(llvm::StringRef filename,
+                                           unsigned line, unsigned col,
+                                           mlir::DiagnosticSeverity severity,
+                                           llvm::StringRef msg) const {
+  printPrefix(llvm::sys::path::filename(filename), line, col);
   printSeverity(severity);
   llvm::errs() << msg << "\n";
 }

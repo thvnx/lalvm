@@ -131,7 +131,7 @@ public:
 
   /// Print the first Libadalang parse/lex diagnostic for this unit to stderr,
   /// matching the standard "file:line:col: error: msg" diagnostic format.
-  /// Returns true if any diagnostics were emitted (i.e. the unit has errors).
+  /// Returns true if any diagnostics were emitted.
   bool emitParserDiagnostics() const;
 };
 
