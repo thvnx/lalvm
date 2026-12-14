@@ -120,11 +120,9 @@ mlir::ada::CallOp MLIRGenImpl::mlirGenCallExpr(ada_node &call) {
       auto actualType = mlir::ada::lookupAdaType(
           builder.getInsertionBlock()->getParentOp(), actual.getAdaType());
       if (actualType && actualType.hasDynamicRange()) {
-        ranges[i] = findDynamicRange(actual.getAdaType());
-        if (!ranges[i]) {
-          mlir::emitError(loc(expr), "missing dynamic actual subtype range");
+        ranges[i] = findDynamicRange(actual.getAdaType(), loc(expr));
+        if (!ranges[i])
           return nullptr;
-        }
       }
     }
   }

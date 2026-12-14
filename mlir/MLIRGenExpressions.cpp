@@ -669,12 +669,9 @@ mlir::Value MLIRGenImpl::emitConversion(mlir::Value val,
       builder.getInsertionBlock()->getParentOp(), target.getAdaType());
   auto bounds = info ? info.staticBounds() : std::nullopt;
   if (info && info.hasRange() && !bounds) {
-    range = findDynamicRange(target.getAdaType());
-    if (!range) {
-      mlir::emitError(location, "no range descriptor in scope for '")
-          << typeOp.getSymName() << "'";
+    range = findDynamicRange(target.getAdaType(), location);
+    if (!range)
       return nullptr;
-    }
   } else if (bounds && typeOp.isSubtype()) {
     if (auto cst = val.getDefiningOp<mlir::ada::ConstantOp>())
       if (std::optional<llvm::APSInt> value = cst.getIntValue())

@@ -527,8 +527,9 @@ private:
   /// bounds once and emit the `ada.range` that `findDynamicRange` recovers at
   /// each check site. Evaluating the bounds here also runs their side effects
   /// exactly once, even if the subtype is never referenced.
-  void elaborateDynamicRange(mlir::ada::TypeOp typeOp, ada_node lo, ada_node hi,
-                             mlir::Location location);
+  mlir::LogicalResult elaborateDynamicRange(mlir::ada::TypeOp typeOp,
+                                            ada_node lo, ada_node hi,
+                                            mlir::Location location);
 
   /// Emit the anonymous nominal subtype of object `id`, a subtype of
   /// `markDecl`'s type constrained to `[lo, hi]` (@rm{3-3-1}(8)). Returns null
@@ -542,11 +543,11 @@ private:
   /// subtype mark. Metadata records the declaration's own constraint.
   mlir::LogicalResult mlirGenSubtypeDecl(ada_node &type_decl, bool external);
 
-  /// The `ada.range` elaborated for the dynamic subtype `sym` (see
-  /// elaborateDynamicRange), or null. A nested subprogram may reference an
-  /// outer dynamic subtype: the range is then an up-level reference that
-  /// ClosureConversion lifts into a parameter.
-  mlir::Value findDynamicRange(mlir::FlatSymbolRefAttr sym);
+  /// Return the range elaborated for `sym`, or diagnose its absence.
+  /// If a nested subprogram uses an outer subtype, ClosureConversion
+  /// lifts the range into a parameter.
+  mlir::Value findDynamicRange(mlir::FlatSymbolRefAttr sym,
+                               mlir::Location location);
 
   /// Emit an ada.type op for an Ada type declaration (@rm{3-1}): enumeration
   /// (@rm{3-5-1}), numeric and universal types, and subtype declarations

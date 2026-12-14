@@ -292,12 +292,9 @@ mlir::Value MLIRGenImpl::mlirGenAttributeRef(ada_node &expr) {
 
   // Dynamic bound: read from the range descriptor elaborated at the subtype
   // declaration.
-  mlir::Value range = findDynamicRange(type.getAdaType());
-  if (!range) {
-    mlir::emitError(location, "no range descriptor in scope for '")
-        << name << "'";
+  mlir::Value range = findDynamicRange(type.getAdaType(), location);
+  if (!range)
     return nullptr;
-  }
   mlir::Value attr = mlir::ada::AttrOp::create(
       builder, location, type, builder.getStringAttr(name), range);
   return emitConversion(attr, baseType, mlir::ada::AdaConversionKind::Implicit,

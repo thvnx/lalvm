@@ -166,12 +166,13 @@ mlir::ada::TypeOp MLIRGenImpl::createSubtypeOp(llvm::StringRef name,
       mlir::FlatSymbolRefAttr::get(parent.getSymNameAttr()));
 }
 
-void MLIRGenImpl::elaborateDynamicRange(mlir::ada::TypeOp typeOp, ada_node lo,
-                                        ada_node hi, mlir::Location location) {
+mlir::LogicalResult
+MLIRGenImpl::elaborateDynamicRange(mlir::ada::TypeOp typeOp, ada_node lo,
+                                   ada_node hi, mlir::Location location) {
   auto intInfo = mlir::dyn_cast_or_null<mlir::ada::IntegerTypeInfoAttr>(
       typeOp.getTypeInfoAttr());
   if (!intInfo || !intInfo.hasRange() || intInfo.staticBounds())
-    return;
+    return mlir::success();
   // Bounds have the subtype's base type (@rm{3-5}). A static bound is an
   // `ada.constant` and a dynamic one is its evaluated expression converted to
   // that base type (so both bounds share the base `!ada.qual`).
@@ -184,11 +185,15 @@ void MLIRGenImpl::elaborateDynamicRange(mlir::ada::TypeOp typeOp, ada_node lo,
     return v ? convertImplicitly(v, baseQual, loc(expr)) : v;
   };
   mlir::Value loValue = boundValue(lo, intInfo.staticLower());
+  if (!loValue)
+    return mlir::failure();
   mlir::Value hiValue = boundValue(hi, intInfo.staticUpper());
-  if (loValue && hiValue)
-    dynamicRanges[typeOp.getSymNameAttr()] = mlir::ada::createRange(
-        builder, location, loValue, hiValue,
-        mlir::FlatSymbolRefAttr::get(typeOp.getSymNameAttr()));
+  if (!hiValue)
+    return mlir::failure();
+  dynamicRanges[typeOp.getSymNameAttr()] = mlir::ada::createRange(
+      builder, location, loValue, hiValue,
+      mlir::FlatSymbolRefAttr::get(typeOp.getSymNameAttr()));
+  return mlir::success();
 }
 
 mlir::ada::TypeOp MLIRGenImpl::emitAnonymousSubtype(ada_node &id,
@@ -211,7 +216,8 @@ mlir::ada::TypeOp MLIRGenImpl::emitAnonymousSubtype(ada_node &id,
       builder.setInsertionPointToStart(adaModule.getBody());
     typeOp = createSubtypeOp(name, parent.value(), lo, hi, location);
   }
-  elaborateDynamicRange(typeOp, lo, hi, location);
+  if (mlir::failed(elaborateDynamicRange(typeOp, lo, hi, location)))
+    return {};
   return typeOp;
 }
 
@@ -262,11 +268,12 @@ mlir::LogicalResult MLIRGenImpl::mlirGenSubtypeDecl(ada_node &type_decl,
   if (mlir::isa<mlir::ada::DeclsOp>(declsOp)) {
     mlir::OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPoint(declsOp);
-    elaborateDynamicRange(typeOp, lo, hi, location);
+    if (mlir::failed(elaborateDynamicRange(typeOp, lo, hi, location)))
+      return mlir::failure();
     if (!typeOp.getTypeInfoAttr() && typeOp.hasDynamicRange()) {
-      auto range = findDynamicRange(typeOp.getParentAttr());
+      auto range = findDynamicRange(typeOp.getParentAttr(), location);
       if (!range)
-        return mlir::emitError(location, "missing inherited range descriptor");
+        return mlir::failure();
       auto bounds = range.getDefiningOp<mlir::ada::RangeOp>();
       dynamicRanges[typeOp.getSymNameAttr()] = mlir::ada::createRange(
           builder, location, bounds.getLow(), bounds.getHigh(),
@@ -276,8 +283,13 @@ mlir::LogicalResult MLIRGenImpl::mlirGenSubtypeDecl(ada_node &type_decl,
   return mlir::success();
 }
 
-mlir::Value MLIRGenImpl::findDynamicRange(mlir::FlatSymbolRefAttr sym) {
-  return dynamicRanges.lookup(sym.getAttr());
+mlir::Value MLIRGenImpl::findDynamicRange(mlir::FlatSymbolRefAttr sym,
+                                          mlir::Location location) {
+  auto range = dynamicRanges.lookup(sym.getAttr());
+  if (!range)
+    mlir::emitError(location, "range of dynamic subtype '")
+        << sym.getValue() << "' is not available";
+  return range;
 }
 
 mlir::LogicalResult MLIRGenImpl::mlirGenTypeDecl(ada_node &type_decl,
