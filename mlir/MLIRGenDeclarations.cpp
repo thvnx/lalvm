@@ -425,9 +425,9 @@ mlir::LogicalResult MLIRGenImpl::mlirGenDeclarativePart(ada_node &decls) {
       return mlirGenObjectDecl(decl);
     case ada_concrete_type_decl:
     case ada_subtype_decl:
-      if (isSupportedTypeDecl(decl))
-        return mlirGenTypeDecl(decl);
-      return mlir::success();
+      if (!isSupportedTypeDecl(decl))
+        return mlir::emitError(loc(decl), "unsupported type declaration");
+      return mlirGenTypeDecl(decl);
     case ada_subp_body:
     case ada_null_subp_decl:
     case ada_expr_function:
@@ -445,10 +445,9 @@ mlir::LogicalResult MLIRGenImpl::mlirGenDeclarativePart(ada_node &decls) {
   };
   // ada.subp/ada.type are symbols routed into the interior ada.decls; locals
   // (objects, numbers) stay inline in the region.
-  auto isSymbol = [&](ada_node &decl) {
+  auto isSymbol = [](ada_node &decl) {
     auto kind = ada_node_kind(&decl);
-    return ((kind == ada_concrete_type_decl || kind == ada_subtype_decl) &&
-            isSupportedTypeDecl(decl)) ||
+    return kind == ada_concrete_type_decl || kind == ada_subtype_decl ||
            kind == ada_subp_body || kind == ada_null_subp_decl ||
            kind == ada_expr_function;
   };

@@ -499,8 +499,7 @@ private:
   std::optional<int64_t> charLiteralRep(ada_node &lit, mlir::Location location);
 
   /// Whether mlirGenTypeDecl handles this declaration: numeric, universal,
-  /// enumeration, or array types, or subtypes thereof (by canonical type). The
-  /// others are skipped, not rejected, and fail only when referenced.
+  /// enumeration, or array types, or subtypes thereof (by canonical type).
   bool isSupportedTypeDecl(ada_node &decl);
 
   /// Build a type declaration's unique dialect symbol (see declareSymbol).
@@ -549,10 +548,8 @@ private:
   mlir::Value findDynamicRange(mlir::FlatSymbolRefAttr sym,
                                mlir::Location location);
 
-  /// Emit an ada.type op for an Ada type declaration (@rm{3-1}): enumeration
-  /// (@rm{3-5-1}), numeric and universal types, and subtype declarations
-  /// (@rm{3-2-2}, see mlirGenSubtypeDecl). Other kinds are silently skipped
-  /// and will be added as support for each kind is implemented.
+  /// Emit an ada.type op for an enumeration (@rm{3-5-1}), numeric, universal
+  /// or array type (@rm{3-6}), or a subtype declaration (@rm{3-2-2}).
   ///
   /// `external` is set by lookupOrEmitTypeOp's lazy path (predefined/Standard
   /// types, emitted at module level): the symbol name uses the canonical fully
