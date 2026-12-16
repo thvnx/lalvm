@@ -34,7 +34,17 @@ struct ObjectOpLowering : OpConversionPattern<ada::ObjectOp> {
       return rewriter.notifyMatchFailure(op, "unresolved object base type");
     auto qual = ada::objectValueType(op.getType());
     Location loc = ada::attachAdaTypeRef(op.getLoc(), qual.getAdaType());
-    Value slot = memref::AllocaOp::create(rewriter, loc, slotType);
+    // Reuse storage across loop iterations, keeping initialization in place.
+    Value slot;
+    {
+      OpBuilder::InsertionGuard guard(rewriter);
+      if (auto func = op->getParentOfType<func::FuncOp>()) {
+        Block &entry = func.getBody().front();
+        if (op->getBlock() != &entry)
+          rewriter.setInsertionPointToStart(&entry);
+      }
+      slot = memref::AllocaOp::create(rewriter, loc, slotType);
+    }
     if (Value initial = adaptor.getInitial()) {
       initial = ada::requalify(rewriter, ada::unnamedLoc(op.getLoc()), initial,
                                slotType.getElementType());
