@@ -499,12 +499,16 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   if (!extent)
     return mlir::emitError(location, "array extent exceeds the layout limit");
 
-  // The index constraint defines an anonymous index subtype (@rm{3-6}(13)),
-  // emitted next to the array type so it shares its scope.
-  auto indexSubtype = createSubtypeOp(
-      makeUniqueInScope(mlir::ada::kAnonymousTypePrefix.str() +
-                        mlir::ada::bareName(*typeName).str() + "_index_1"),
-      indexOp.value(), lo_node, hi_node, location);
+  // Name the anonymous index subtype in the array's declaring scope
+  // (@rm{3-6}(13)), even when an imported array is first used elsewhere.
+  llvm::StringRef name = *typeName;
+  llvm::StringRef simple = mlir::ada::bareName(name);
+  std::string indexName =
+      (name.drop_back(simple.size()) + mlir::ada::kAnonymousTypePrefix +
+       simple + "_index_1")
+          .str();
+  auto indexSubtype = createSubtypeOp(makeUnique(indexName), indexOp.value(),
+                                      lo_node, hi_node, location);
   indexSym = mlir::FlatSymbolRefAttr::get(indexSubtype.getSymNameAttr());
 
   auto *ctx = builder.getContext();
@@ -715,6 +719,20 @@ MLIRGenImpl::getArrayMLIRType(ada_node &canon_type, mlir::Location diagLoc) {
   // Search for the stored type.
   if (auto it = typeDecls.find(canon_type.node); it != typeDecls.end())
     return it->second.getMlirType();
+
+  // Only named constrained arrays have a layout to emit lazily.
+  auto kind = ada_node_kind(&canon_type);
+  auto def = libadalang::typeDefOfKind(canon_type, ada_array_type_def);
+  ada_node indices = {};
+  if (kind != ada_anonymous_type_decl &&
+      kind != ada_synth_anonymous_type_decl && def &&
+      ada_array_type_def_f_indices(&def.value(), &indices) &&
+      ada_node_kind(&indices) == ada_constrained_array_indices) {
+    auto typeOp = lookupOrEmitTypeOp(canon_type);
+    if (mlir::failed(typeOp))
+      return mlir::Type{};
+    return typeOp.value().getMlirType();
+  }
 
   mlir::emitError(diagLoc, "array type used before its declaration");
   return mlir::Type{};
