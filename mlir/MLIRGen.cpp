@@ -19,14 +19,16 @@ namespace libadalang = frontend::libadalang;
 
 namespace lalvm::mlirgen {
 
-mlir::ModuleOp MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
+mlir::OwningOpRef<mlir::ModuleOp>
+MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
   frontend::ScopedDiagnosticPrinter diagPrinter(builder.getContext());
 
   // We create an empty MLIR module and walk the entire compilation unit to
   // codegen its contents into it.
   std::string filename = libadalang::unitFilename(compilationUnit);
-  adaModule = mlir::ModuleOp::create(loc(compilationUnit),
-                                     llvm::sys::path::stem(filename));
+  mlir::OwningOpRef<mlir::ModuleOp> module = mlir::ModuleOp::create(
+      loc(compilationUnit), llvm::sys::path::stem(filename));
+  adaModule = module.get();
 
   // Standard input has no file name to match the unit name against.
   if (llvm::sys::path::filename(filename) != libadalang::kStdinName)
@@ -64,7 +66,7 @@ mlir::ModuleOp MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
     return nullptr;
   }
 
-  return adaModule;
+  return module;
 }
 
 mlir::LogicalResult MLIRGenImpl::checkContextClauses(ada_node &item) {

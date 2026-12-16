@@ -568,10 +568,8 @@ mlir::Operation *MLIRGenImpl::mlirGenSubpBody(ada_node &subp_body) {
   ada_node stmts = {};
   ada_subp_body_f_stmts(&subp_body, &stmts);
 
-  if (!ada_node_is_null(&stmts) && mlir::failed(visit(stmts))) {
-    subp.erase();
+  if (!ada_node_is_null(&stmts) && mlir::failed(visit(stmts)))
     return nullptr;
-  }
 
   // Procedures can have no explicit return statement, so add an implicit one
   // unless the body already ended in a terminator. It is located at the end
@@ -593,16 +591,13 @@ mlir::Operation *MLIRGenImpl::mlirGenSubpBody(ada_node &subp_body) {
     if (ada_node_is_null(&expr)) {
       mlir::emitError(loc(subp_body),
                       "can't get the expression of the expression function");
-      subp.erase();
       return nullptr;
     }
 
     mlir::FailureOr<mlir::Value> retVal = mlirGenReturnExpr(expr, subp);
 
-    if (mlir::failed(retVal)) {
-      subp.erase();
+    if (mlir::failed(retVal))
       return nullptr;
-    }
 
     mlir::ada::ReturnOp::create(builder, loc(expr), retVal.value());
   }

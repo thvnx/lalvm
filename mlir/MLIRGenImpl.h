@@ -8,6 +8,7 @@
 #include "frontend/AST.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/OwningOpRef.h"
 #include "mlir/Support/LogicalResult.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -43,7 +44,7 @@ public:
       : builder(&context), ast(ast) {}
 
   /// Public API: convert an Ada compilation unit to an MLIR module.
-  mlir::ModuleOp mlirGen(ada_node &compilationUnit);
+  mlir::OwningOpRef<mlir::ModuleOp> mlirGen(ada_node &compilationUnit);
 
 private:
   /// The MLIR module being built. In MLIR parlance, a module is the top-level
