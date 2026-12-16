@@ -807,8 +807,7 @@ private:
 
   /// Modular type (@rm{3-5-4}): reuse the width chosen at declaration and
   /// stored on the `TypeOp`. Nullopt if not modular.
-  std::optional<mlir::Type> getModularMLIRType(ada_node &canon_type,
-                                               mlir::Location diagLoc);
+  std::optional<mlir::Type> getModularMLIRType(ada_node &canon_type);
 
   /// Enumeration type (@rm{3-5-1}). Nullopt if not an enum.
   std::optional<mlir::Type> getEnumMLIRType(ada_node &canon_type,

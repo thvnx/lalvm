@@ -628,7 +628,7 @@ mlir::Type MLIRGenImpl::getMLIRTypeFromDecl(ada_node &type_decl,
   // Each helper returns nullopt when its kind does not apply, so the type
   // falls through to the next mapping and finally to the universal-by-name
   // carrier. A present null Type means an error was diagnosed.
-  if (auto t = getModularMLIRType(canon_type, diagLoc))
+  if (auto t = getModularMLIRType(canon_type))
     return *t;
   if (auto t = getEnumMLIRType(canon_type, diagLoc))
     return *t;
@@ -642,16 +642,14 @@ mlir::Type MLIRGenImpl::getMLIRTypeFromDecl(ada_node &type_decl,
 }
 
 std::optional<mlir::Type>
-MLIRGenImpl::getModularMLIRType(ada_node &canon_type, mlir::Location diagLoc) {
+MLIRGenImpl::getModularMLIRType(ada_node &canon_type) {
   if (!libadalang::typeDefOfKind(canon_type, ada_mod_int_type_def))
     return std::nullopt;
 
-  auto it = typeDecls.find(canon_type.node);
-  if (it == typeDecls.end()) {
-    mlir::emitError(diagLoc, "modular type used before its declaration");
+  auto typeOp = lookupOrEmitTypeOp(canon_type);
+  if (mlir::failed(typeOp))
     return mlir::Type{};
-  }
-  return it->second.getMlirType();
+  return typeOp.value().getMlirType();
 }
 
 std::optional<mlir::Type> MLIRGenImpl::getEnumMLIRType(ada_node &canon_type,
