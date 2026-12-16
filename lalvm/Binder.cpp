@@ -12,6 +12,7 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/IR/Location.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/Verifier.h"
 
@@ -192,31 +193,25 @@ struct CompiledUnit {
 
 mlir::FailureOr<CompiledUnit> loadCompiledUnit(mlir::MLIRContext &context,
                                                llvm::StringRef path) {
-  mlir::OwningOpRef<mlir::ModuleOp> module;
+  CompiledUnit unit;
+  unit.path = path.str();
   llvm::sys::fs::file_status status;
-  if (auto ec = llvm::sys::fs::status(path, status)) {
-    frontend::emitErrorDiag(path + ": " + ec.message());
+  if (auto ec = llvm::sys::fs::status(path, status))
+    return unit.error(ec.message());
+  unit.modified = status.getLastModificationTime();
+
+  if (lalvm::loadMLIRFile(path, context, unit.module))
     return mlir::failure();
+  if (!unit.module->getName())
+    return unit.error("compiled module must have a library unit name");
+
+  if (auto loc = mlir::dyn_cast<mlir::FusedLocWith<mlir::DictionaryAttr>>(
+          unit.module->getLoc())) {
+    auto metadata = loc.getMetadata();
+    unit.fingerprints = metadata.getAs<mlir::DictionaryAttr>("ada.fingerprint");
+    unit.unitRecord = metadata.getAs<mlir::ada::LibraryUnitAttr>("ada.unit");
   }
-  if (lalvm::loadMLIRFile(path, context, module))
-    return mlir::failure();
-  if (!module.get().getName()) {
-    frontend::emitErrorDiag(path +
-                            ": compiled module must have a library unit name");
-    return mlir::failure();
-  }
-  auto loc = mlir::dyn_cast<mlir::FusedLoc>(module.get().getLoc());
-  auto metadata =
-      loc ? mlir::dyn_cast_if_present<mlir::DictionaryAttr>(loc.getMetadata())
-          : mlir::DictionaryAttr{};
-  auto fingerprints =
-      metadata ? metadata.getAs<mlir::DictionaryAttr>("ada.fingerprint")
-               : mlir::DictionaryAttr{};
-  auto unitRecord = metadata
-                        ? metadata.getAs<mlir::ada::LibraryUnitAttr>("ada.unit")
-                        : mlir::ada::LibraryUnitAttr{};
-  return CompiledUnit{std::move(module), status.getLastModificationTime(),
-                      fingerprints, unitRecord, path.str()};
+  return unit;
 }
 
 std::optional<Program> describeProgram(const CompiledUnit &main) {
