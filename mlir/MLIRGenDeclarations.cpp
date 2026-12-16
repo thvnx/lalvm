@@ -280,7 +280,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumberDecl(ada_node &number_decl) {
       setAdaNameLoc(mlir::Value(constOp), nameAttr);
       constValue = constOp.getResult();
     }
-    numberDecls[id] = {integer, constValue};
+    numberDecls[id.node] = {integer, constValue};
   }
   return mlir::success();
 }

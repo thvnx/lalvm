@@ -923,7 +923,7 @@ mlir::Value MLIRGenImpl::visit_expr(ada_node &expr) {
     if (ada_name_p_referenced_defining_name(&expr, /*imprecise_fallback=*/0,
                                             &def_name) &&
         !ada_node_is_null(&def_name)) {
-      auto it = numberDecls.find(def_name);
+      auto it = numberDecls.find(def_name.node);
       if (it != numberDecls.end()) {
         auto &number = it->second;
         mlir::Location exprLoc = loc(expr);

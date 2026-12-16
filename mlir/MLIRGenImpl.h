@@ -26,17 +26,6 @@
 
 namespace lalvm::mlirgen {
 
-/// DenseMapInfo for ada_node: identity is the raw node pointer; entity info
-/// (rebindings) is ignored for map purposes.
-struct AdaNodeDenseMapInfo {
-  static unsigned getHashValue(const ada_node &n) {
-    return llvm::DenseMapInfo<ada_base_node>::getHashValue(n.node);
-  }
-  static bool isEqual(const ada_node &a, const ada_node &b) {
-    return a.node == b.node;
-  }
-};
-
 /// Shared implementation of Ada IR generation.
 class MLIRGenImpl {
 public:
@@ -101,7 +90,7 @@ private:
     std::optional<llvm::APSInt> integer;
     mlir::Value value;
   };
-  llvm::DenseMap<ada_node, NamedNumber, AdaNodeDenseMapInfo> numberDecls;
+  llvm::DenseMap<ada_base_node, NamedNumber> numberDecls;
 
   // Cache from type decl node to its emitted ada.type op. Populated by
   // mlirGenTypeDecl; queried via lookupOrEmitTypeOp (which also handles lazy
