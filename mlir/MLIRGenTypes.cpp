@@ -447,10 +447,6 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
       !libadalang::isEnumTypeDecl(comp_type))
     return mlir::emitError(location, "array component type must be scalar");
 
-  // Component type.
-  mlir::Type componentType = getMLIRTypeFromDecl(comp_type, location);
-  if (!componentType)
-    return mlir::failure();
   auto compOp = lookupOrEmitTypeOp(comp_type);
   if (mlir::failed(compOp))
     return mlir::failure();
@@ -464,14 +460,9 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
       ada_node_is_null(&index_type))
     return mlir::emitError(location, "failed to resolve array index type");
 
-  mlir::Type indexType = getMLIRTypeFromDecl(index_type, location);
-  if (!indexType)
-    return mlir::failure();
   auto indexOp = lookupOrEmitTypeOp(index_type);
   if (mlir::failed(indexOp))
     return mlir::failure();
-  auto indexSym =
-      mlir::FlatSymbolRefAttr::get(indexOp.value().getSymNameAttr());
 
   // The index bounds live in the ConstraintList, as a BinOp (LO .. HI).
   ada_node constraint_list = {};
@@ -509,13 +500,14 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
           .str();
   auto indexSubtype = createSubtypeOp(makeUnique(indexName), indexOp.value(),
                                       lo_node, hi_node, location);
-  indexSym = mlir::FlatSymbolRefAttr::get(indexSubtype.getSymNameAttr());
+  auto indexSym = mlir::FlatSymbolRefAttr::get(indexSubtype.getSymNameAttr());
 
   auto *ctx = builder.getContext();
 
   // Build the !ada.array machine type
-  auto arrayType = mlir::ada::ArrayType::get(ctx, componentType, {indexType},
-                                             {extent.value()});
+  auto arrayType =
+      mlir::ada::ArrayType::get(ctx, compOp.value().getMlirType(),
+                                {indexSubtype.getMlirType()}, {extent.value()});
   // Build the array_info attribute
   auto typeInfo = mlir::ada::ArrayTypeInfoAttr::get(
       ctx, componentSym, {indexSym}, {mlir::ada::minimalWidthIntAttr(ctx, *lo)},
