@@ -46,13 +46,8 @@ private:
 
   mlir::StringAttr getNameAttr(ada_node &node);
 
-  /// Attach an Ada source name to `op`. The Ada type symbol is carried in the
-  /// op's ada.qual result type and will be re-encoded into the loc by
-  /// LowerToLLVM patterns so AdaDebugInfoPass can recover it post-conversion.
-  void setAdaNameLoc(mlir::Operation *op, mlir::StringAttr name);
-
-  /// Overload for values: handles block arguments (which have no defining op)
-  /// as well as op results.
+  /// Attach an Ada source name to a block argument or operation result.
+  /// LowerToLLVM adds the Ada type symbol to the location for AdaDebugInfoPass.
   void setAdaNameLoc(mlir::Value val, mlir::StringAttr name);
 
   /// Overload with explicit source location: replaces the value's existing

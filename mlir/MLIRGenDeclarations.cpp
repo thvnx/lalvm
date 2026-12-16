@@ -275,10 +275,9 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumberDecl(ada_node &number_decl) {
     if (constAttr && typeOp) {
       auto nameAttr = getNameAttr(id);
       auto typedType = qualTypeFor(typeOp, constAttr.getType());
-      auto constOp =
+      constValue =
           mlir::ada::ConstantOp::create(builder, loc(id), typedType, constAttr);
-      setAdaNameLoc(mlir::Value(constOp), nameAttr);
-      constValue = constOp.getResult();
+      setAdaNameLoc(constValue, nameAttr);
     }
     numberDecls[id.node] = {integer, constValue};
   }

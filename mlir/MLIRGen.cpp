@@ -153,10 +153,6 @@ mlir::StringAttr MLIRGenImpl::getNameAttr(ada_node &node) {
   return builder.getStringAttr(libadalang::getName(&node));
 }
 
-void MLIRGenImpl::setAdaNameLoc(mlir::Operation *op, mlir::StringAttr name) {
-  op->setLoc(mlir::NameLoc::get(name, op->getLoc()));
-}
-
 void MLIRGenImpl::setAdaNameLoc(mlir::Value val, mlir::StringAttr name) {
   setAdaNameLoc(val, name, val.getLoc());
 }

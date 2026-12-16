@@ -388,7 +388,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenForLoop(ada_node &loopNode,
 
   auto nameAttr = getNameAttr(id);
   auto paramVal = bodyBlock->addArgument(paramType, loc(id));
-  setAdaNameLoc(mlir::Value(paramVal), nameAttr);
+  setAdaNameLoc(paramVal, nameAttr);
   declare(id, paramVal);
 
   mlir::Value guardI1 = cmpI1(mlir::ada::AdaRelationalOp::Lte, lo, hi);
