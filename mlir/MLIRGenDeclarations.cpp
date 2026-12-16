@@ -276,6 +276,12 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumberDecl(ada_node &number_decl) {
 mlir::LogicalResult MLIRGenImpl::mlirGenObjectDecl(ada_node &object_decl) {
   auto declLoc = loc(object_decl);
 
+  // @todo Bind the new name to the renamed object (@rm{8-5-1}).
+  ada_node renaming{};
+  if (ada_object_decl_f_renaming_clause(&object_decl, &renaming) &&
+      !ada_node_is_null(&renaming))
+    return mlir::emitError(declLoc, "object renamings are not supported");
+
   ada_node type_expr;
   ada_object_decl_f_type_expr(&object_decl, &type_expr);
   std::optional<ada_node> typeDecl = libadalang::designatedTypeDecl(type_expr);
