@@ -362,12 +362,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumericTypeDecl(ada_node &type_decl,
     // Width holds 0 .. modulus-1, byte-rounded to a power of two (at most
     // i128, see above).
     unsigned need = modulusAP->ceilLogBase2();
-    unsigned width = need <= 8    ? 8
-                     : need <= 16 ? 16
-                     : need <= 32 ? 32
-                     : need <= 64 ? 64
-                                  : 128;
-    mlirType = builder.getIntegerType(width);
+    mlirType = builder.getIntegerType(llvm::bit_ceil(std::max(need, 8u)));
   } else {
     mlirType = getMLIRTypeFromDecl(type_decl, location);
     if (!mlirType)
