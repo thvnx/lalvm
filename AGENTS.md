@@ -17,7 +17,14 @@ references as `@rm{5-1}` (dashes, not dots).
 ## General conventions
 
 - Never generate code unless I explicitly ask for it.
-- If asked to commit, follow the LLVM conventions (see previous history).
+- When asked to commit, use short LLVM style titles with component tags.
+- Keep commits small and focused. Separate refactoring from behavior changes.
+- Prefer existing MLIR operations, attributes and passes.
+- Reuse existing helpers.
+- Keep Libadalang queries in the frontend.
+- Limit abstractions and feature support to what the current task needs.
+- Prefer focused Ada tests when they suffice. Avoid duplicate coverage.
+- Keep comments concise and explain design choices.
 
 ## Response style
 
@@ -31,7 +38,7 @@ references as `@rm{5-1}` (dashes, not dots).
 English isn't my first language. I'd like to get better at it, so correct me as
 we go: if I write something wrong or something a native speaker just wouldn't
 say, tell me at the end of your answer and show me how you'd put it. Keep it
-short, I'll ask for more if I'm interested.
+short, I'll ask for more if I'm interested. Do not report obvious typos.
 
 ## Memory and skills
 
