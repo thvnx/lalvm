@@ -204,6 +204,18 @@ mlir::LogicalResult MLIRGenImpl::mlirGenNumberDecl(ada_node &number_decl) {
   case UniversalKind::Int: {
     integer = libadalang::evalExprAsInt(expr);
     if (integer) {
+      // Libadalang can evaluate a variable to its initial value even though
+      // a named number requires a static expression (@rm{3-3-2}).
+      if (!libadalang::isStaticExpr(expr)) {
+        auto diag = mlir::emitError(
+            loc(expr), "expression in number declaration is not static");
+        if (ada_node_kind(&expr) == ada_identifier)
+          diag.attachNote()
+              << "\"" << libadalang::getName(&expr, /*canonical=*/false)
+              << "\" does not denote a static constant or a named "
+                 "number (RM 4.9(5))";
+        return diag;
+      }
       auto emitted = lookupOrEmitTypeOp(exprType.value());
       if (mlir::failed(emitted))
         return mlir::failure();
