@@ -7,7 +7,6 @@
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/Verifier.h"
-#include "llvm/ADT/Twine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
@@ -19,35 +18,49 @@ namespace libadalang = frontend::libadalang;
 
 namespace lalvm::mlirgen {
 
+static void verifyUnitFileName(mlir::Location loc, llvm::StringRef filename,
+                               std::string unitName, bool isBody) {
+  // Standard input has no file name to match the unit name against.
+  if (llvm::sys::path::filename(filename) == libadalang::kStdinName)
+    return;
+
+  std::replace(unitName.begin(), unitName.end(), '.', '-');
+  if (llvm::sys::path::stem(filename).lower() != unitName)
+    mlir::emitWarning(loc, "file name does not match unit name, should be \"")
+        << unitName << (isBody ? ".adb" : ".ads") << "\"";
+}
+
 mlir::OwningOpRef<mlir::ModuleOp>
 MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
   frontend::ScopedDiagnosticPrinter diagPrinter(builder.getContext());
 
-  // We create an empty MLIR module and walk the entire compilation unit to
-  // codegen its contents into it.
+  auto location = loc(compilationUnit);
   std::string filename = libadalang::unitFilename(compilationUnit);
-  mlir::OwningOpRef<mlir::ModuleOp> module = mlir::ModuleOp::create(
-      loc(compilationUnit), llvm::sys::path::stem(filename));
-  adaModule = module.get();
-
-  // Standard input has no file name to match the unit name against.
-  if (llvm::sys::path::filename(filename) != libadalang::kStdinName)
-    verifyUnitFileName(compilationUnit);
-
-  // Use a simple Libadalang AST traversal approach based on the C API.
-  if (mlir::failed(visit(compilationUnit)))
-    return nullptr;
-
-  if (auto item = libadalang::libraryItem(compilationUnit)) {
+  auto item = libadalang::libraryItem(compilationUnit);
+  std::string moduleName;
+  bool isBody = false;
+  if (item) {
     auto name = libadalang::libraryUnitName(item.value());
     auto part = libadalang::libraryUnitPart(item.value());
     if (!name || !part) {
-      mlir::emitError(loc(compilationUnit),
-                      "could not identify the library unit");
+      mlir::emitError(location, "could not identify the library unit");
       return nullptr;
     }
-    adaModule.setName(libadalang::getName(&name.value()));
-    bool isBody = part.value() == libadalang::LibraryUnitPart::Body;
+    moduleName = libadalang::getName(&name.value());
+    isBody = part.value() == libadalang::LibraryUnitPart::Body;
+    verifyUnitFileName(location, filename, moduleName, isBody);
+  } else {
+    moduleName = llvm::sys::path::stem(filename).str();
+  }
+
+  // Walk the entire compilation unit to populate the module.
+  mlir::OwningOpRef<mlir::ModuleOp> module =
+      mlir::ModuleOp::create(location, moduleName);
+  adaModule = module.get();
+  if (mlir::failed(visit(compilationUnit)))
+    return nullptr;
+
+  if (item) {
     auto spec = isBody ? libadalang::declPart(item.value()) : item;
     auto *body = isBody ? &item.value() : nullptr;
     if ((spec && mlir::failed(checkContextClauses(spec.value()))) ||
@@ -99,7 +112,8 @@ mlir::LogicalResult MLIRGenImpl::attachLibraryUnitMetadata(ada_node *specItem,
                              "could not fingerprint the library unit");
     fingerprints.append(partName, builder.getStringAttr(hash.value()));
 
-    auto dependencies = libadalang::elaborationDependencies(item);
+    auto dependencies =
+        libadalang::elaborationDependencies(item, adaModule.getName().value());
     if (!dependencies)
       return mlir::emitError(loc(item),
                              "could not collect elaboration dependencies");
@@ -158,26 +172,6 @@ mlir::Location MLIRGenImpl::propagateAdaNameLoc(mlir::Value ptr,
   if (!nameLoc)
     return srcLoc;
   return mlir::NameLoc::get(nameLoc.getName(), srcLoc);
-}
-
-void MLIRGenImpl::verifyUnitFileName(ada_node &node) {
-  // Precondition: adaModule has been created with a name by the caller.
-  auto item = libadalang::libraryItem(node);
-  if (!item)
-    return;
-  auto name = libadalang::libraryUnitName(item.value());
-  auto part = libadalang::libraryUnitPart(item.value());
-  if (!name || !part)
-    return;
-  std::string unitName = libadalang::getName(&name.value());
-  std::replace(unitName.begin(), unitName.end(), '.', '-');
-  llvm::StringRef ext =
-      part == libadalang::LibraryUnitPart::Body ? ".adb" : ".ads";
-
-  if (adaModule.getName()->lower() != unitName)
-    mlir::emitWarning(loc(node),
-                      "file name does not match unit name, should be \"" +
-                          llvm::Twine(unitName) + ext + "\"");
 }
 
 ada_node MLIRGenImpl::canonicalDefName(ada_node defName) {

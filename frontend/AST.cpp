@@ -803,7 +803,7 @@ libadalang::libraryUnitPart(ada_node &item) {
 }
 
 std::optional<std::vector<libadalang::UnitImport>>
-libadalang::elaborationDependencies(ada_node &item) {
+libadalang::elaborationDependencies(ada_node &item, llvm::StringRef unitName) {
   ada_node unit = {};
   if (!ada_ada_node_p_enclosing_compilation_unit(&item, &unit) ||
       ada_node_is_null(&unit))
@@ -818,10 +818,6 @@ libadalang::elaborationDependencies(ada_node &item) {
       ada_node_array_dec_ref(imports);
   });
 
-  auto definingName = libraryUnitName(item);
-  if (!definingName)
-    return std::nullopt;
-  auto unitName = getName(&definingName.value());
   std::vector<UnitImport> dependencies;
   for (int i = 0; imports && i < imports->n; ++i) {
     auto imported = libraryItem(imports->items[i]);

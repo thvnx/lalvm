@@ -225,8 +225,9 @@ std::optional<LibraryUnitPart> libraryUnitPart(ada_node &item);
 
 using UnitImport = std::pair<std::string, ada_node>;
 
-/// Return the direct imports of this spec or body.
-std::optional<std::vector<UnitImport>> elaborationDependencies(ada_node &item);
+/// Return the direct imports of this spec or body, excluding the unit itself.
+std::optional<std::vector<UnitImport>>
+elaborationDependencies(ada_node &item, llvm::StringRef unitName);
 
 /// Diagnostic spelling for a library specification.
 llvm::StringRef describeSpec(std::optional<LibraryUnitKind> kind);

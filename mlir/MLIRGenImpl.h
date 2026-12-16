@@ -65,10 +65,6 @@ private:
   /// if it is a NameLoc; otherwise returns `srcLoc` unchanged.
   mlir::Location propagateAdaNameLoc(mlir::Value ptr, mlir::Location srcLoc);
 
-  /// Verify that the file name matches the Ada unit name and emit a warning
-  /// if it does not.
-  void verifyUnitFileName(ada_node &node);
-
   mlir::LogicalResult checkContextClauses(ada_node &item);
   mlir::LogicalResult attachLibraryUnitMetadata(ada_node *specItem,
                                                 ada_node *bodyItem);
