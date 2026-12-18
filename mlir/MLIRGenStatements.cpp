@@ -300,32 +300,31 @@ mlir::LogicalResult MLIRGenImpl::mlirGenForLoop(ada_node &loopNode,
   ada_for_loop_spec_f_has_reverse(&spec, &reverseNode);
   bool isReverse = ada_node_kind(&reverseNode) == ada_reverse_present;
 
-  // Loop parameter and its subtype (@rm{5-5}(6)): from an explicit type mark
-  // when present, else the range's type.
+  // Libadalang also accepts an iterator's subtype indication before `in`.
+  // A loop parameter takes its subtype from the range (@rm{5-5}).
   ada_node varDecl;
   ada_for_loop_spec_f_var_decl(&spec, &varDecl);
   ada_node id;
   ada_for_loop_var_decl_f_id(&varDecl, &id);
   ada_node idType;
   ada_for_loop_var_decl_f_id_type(&varDecl, &idType);
-  ada_node typeDecl{};
   if (!ada_node_is_null(&idType))
-    typeDecl = libadalang::designatedTypeDecl(idType).value_or(ada_node{});
-  else
-    typeDecl = libadalang::expressionType(iterExpr).value_or(ada_node{});
-  if (ada_node_is_null(&typeDecl)) {
-    mlir::emitError(loc(loopNode),
-                    "failed to resolve `for` loop parameter type");
-    return mlir::failure();
-  }
-  mlir::ada::QualType paramType = getAdaQualType(typeDecl, loc(loopNode));
+    return mlir::emitError(loc(idType), "subtype indication not allowed in a "
+                                        "loop parameter specification");
+
+  auto typeDecl = libadalang::expressionType(iterExpr);
+  if (!typeDecl)
+    return mlir::emitError(loc(loopNode),
+                           "failed to resolve `for` loop parameter type");
+  mlir::ada::QualType paramType =
+      getAdaQualType(typeDecl.value(), loc(loopNode));
   if (!paramType)
     return mlir::failure();
 
   // Reject non-integer ranges: an enumeration or real range would step and
   // compare on the representation (wrong for a non-contiguous enumeration).
   // Integer and modular types carry an `IntegerTypeInfoAttr`; others do not.
-  auto typeOp = lookupOrEmitTypeOp(typeDecl);
+  auto typeOp = lookupOrEmitTypeOp(typeDecl.value());
   if (mlir::failed(typeOp))
     return mlir::failure();
   if (!mlir::isa_and_nonnull<mlir::ada::IntegerTypeInfoAttr>(
