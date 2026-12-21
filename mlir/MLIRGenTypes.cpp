@@ -294,6 +294,10 @@ mlir::Value MLIRGenImpl::findDynamicRange(mlir::FlatSymbolRefAttr sym,
 
 mlir::LogicalResult MLIRGenImpl::mlirGenTypeDecl(ada_node &type_decl,
                                                  bool external) {
+  if (auto aspect = libadalang::predicateAspect(type_decl))
+    return mlir::emitError(loc(aspect.value()),
+                           "subtype predicates are not supported");
+
   mlir::LogicalResult result = mlir::success();
   if (ada_node_kind(&type_decl) == ada_subtype_decl)
     result = mlirGenSubtypeDecl(type_decl, external);

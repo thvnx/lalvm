@@ -188,6 +188,9 @@ std::optional<ada_node> expressionType(ada_node &expr);
 /// resolution fails or finds nothing.
 std::optional<ada_node> referencedDecl(ada_node &name);
 
+/// Return the subtype predicate aspect, if present (@rm{3-2-4}).
+std::optional<ada_node> predicateAspect(ada_node &typeDecl);
+
 /// Return the effective Default_Value aspect expression, if present (@rm{3-5}).
 std::optional<ada_node> defaultValueExpr(ada_node &typeDecl);
 

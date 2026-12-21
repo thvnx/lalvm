@@ -729,6 +729,18 @@ static std::optional<ada_symbol_type> adaSymbol(ada_node &node,
   return symbol;
 }
 
+std::optional<ada_node> libadalang::predicateAspect(ada_node &typeDecl) {
+  for (auto name : {"static_predicate", "dynamic_predicate", "predicate"}) {
+    auto sym = adaSymbol(typeDecl, name);
+    ada_node aspect = {};
+    if (sym &&
+        ada_basic_decl_p_get_aspect_assoc(&typeDecl, &sym.value(), &aspect) &&
+        !ada_node_is_null(&aspect))
+      return aspect;
+  }
+  return std::nullopt;
+}
+
 std::optional<ada_node> libadalang::defaultValueExpr(ada_node &typeDecl) {
   if (ada_node_is_null(&typeDecl))
     return std::nullopt;
