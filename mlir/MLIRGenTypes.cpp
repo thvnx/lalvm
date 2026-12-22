@@ -523,9 +523,14 @@ mlir::LogicalResult MLIRGenImpl::mlirGenEnumTypeDecl(ada_node &type_decl,
                                                      bool external) {
   auto location = loc(type_decl);
   auto type_def = libadalang::typeDefOfKind(type_decl, ada_enum_type_def);
-  if (!type_def)
+  if (!type_def) {
+    if (libadalang::isEnumTypeDecl(type_decl) &&
+        libadalang::typeDefOfKind(type_decl, ada_derived_type_def))
+      return mlir::emitError(location,
+                             "derived enumeration types are not supported");
     return mlir::emitError(location, "unsupported Ada type declaration: ")
            << libadalang::image(&type_decl);
+  }
 
   // Get the MLIR integer type for this enum.
   mlir::Type mlirType = getMLIRTypeFromDecl(type_decl, location);
