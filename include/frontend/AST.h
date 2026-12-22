@@ -220,6 +220,9 @@ enum class LibraryUnitPart { Spec, Body };
 /// Defining name of a declaration returned by libraryItem.
 std::optional<ada_node> libraryUnitName(ada_node &item);
 
+/// Whether `decl` declares a generic package or subprogram (@rm{12-1}).
+bool isGenericDecl(ada_node &decl);
+
 /// Whether the library item declares a package or a subprogram.
 std::optional<LibraryUnitKind> libraryUnitKind(ada_node &item);
 

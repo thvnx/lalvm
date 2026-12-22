@@ -53,6 +53,14 @@ MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
     moduleName = llvm::sys::path::stem(filename).str();
   }
 
+  // Only the specification identifies a generic unit.
+  auto body = isBody ? item : std::nullopt;
+  auto spec = body ? libadalang::declPart(body.value()) : item;
+  if (body && spec && libadalang::isGenericDecl(spec.value())) {
+    mlir::emitError(loc(body.value()), "generic units are not supported");
+    return nullptr;
+  }
+
   // Walk the entire compilation unit to populate the module.
   mlir::OwningOpRef<mlir::ModuleOp> module =
       mlir::ModuleOp::create(location, moduleName);
@@ -61,13 +69,11 @@ MLIRGenImpl::mlirGen(ada_node &compilationUnit) {
     return nullptr;
 
   if (item) {
-    auto spec = isBody ? libadalang::declPart(item.value()) : item;
-    auto *body = isBody ? &item.value() : nullptr;
     if ((spec && mlir::failed(checkContextClauses(spec.value()))) ||
-        (body && mlir::failed(checkContextClauses(*body))))
+        (body && mlir::failed(checkContextClauses(body.value()))))
       return nullptr;
-    if (mlir::failed(
-            attachLibraryUnitMetadata(spec ? &spec.value() : nullptr, body)))
+    if (mlir::failed(attachLibraryUnitMetadata(spec ? &spec.value() : nullptr,
+                                               body ? &body.value() : nullptr)))
       return nullptr;
   }
 

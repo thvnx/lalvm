@@ -777,6 +777,14 @@ std::optional<ada_node> libadalang::libraryUnitName(ada_node &item) {
   return declDefiningName(item);
 }
 
+bool libadalang::isGenericDecl(ada_node &decl) {
+  // Libadalang may return the internal declaration for a generic body.
+  auto kind = ada_node_kind(&decl);
+  return kind == ada_generic_package_decl ||
+         kind == ada_generic_package_internal ||
+         kind == ada_generic_subp_decl || kind == ada_generic_subp_internal;
+}
+
 std::optional<libadalang::LibraryUnitKind>
 libadalang::libraryUnitKind(ada_node &item) {
   switch (ada_node_kind(&item)) {
