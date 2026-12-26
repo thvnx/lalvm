@@ -478,7 +478,7 @@ mlir::LogicalResult MLIRGenImpl::mlirGenArrayTypeDecl(ada_node &type_decl,
   if (!libadalang::isStaticExpr(lo_node) || !libadalang::isStaticExpr(hi_node))
     return mlir::emitError(location,
                            "array index constraint bounds must be static");
-  // Libadalang 26 cannot evaluate some static expressions, including `mod`.
+  // Libadalang 27 cannot evaluate some static expressions, including `mod`.
   auto lo = libadalang::evalExprAsInt(lo_node);
   auto hi = libadalang::evalExprAsInt(hi_node);
   if (!lo || !hi)

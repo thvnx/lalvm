@@ -248,11 +248,6 @@ mlir::Value MLIRGenImpl::emitCmpOp(ada_node &op, mlir::Value lhs,
 std::optional<mlir::Value> MLIRGenImpl::tryEmitStaticIntExpr(ada_node &expr) {
   if (!libadalang::isStaticExpr(expr))
     return std::nullopt;
-  // @todo Libadalang 26 confuses enumeration positions and representation
-  // codes. Keep executable expressions unfolded until its evaluator is fixed.
-  // Named numbers and type bounds still use that evaluator.
-  if (libadalang::containsAttribute(expr, {"pos", "val", "succ", "pred"}))
-    return std::nullopt;
   mlir::Location location = loc(expr);
   ada_node type_decl = resolveLiteralType(expr, location);
   if (ada_node_is_null(&type_decl))
@@ -775,8 +770,7 @@ mlir::Value MLIRGenImpl::mlirGenTypeConversion(ada_node &conversion) {
                    libadalang::isStaticExpr(operand);
   bool realOperand =
       universal && libadalang::isRealTypeDecl(operandType.value());
-  if (universal && !realOperand &&
-      !libadalang::containsAttribute(operand, {"pos", "val", "succ", "pred"})) {
+  if (universal && !realOperand) {
     // Evaluate universal integers exactly before converting (@rm{4-9}(35)).
     std::optional<llvm::APSInt> staticValue =
         libadalang::evalExprAsInt(operand);

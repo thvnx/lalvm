@@ -362,8 +362,6 @@ mlir::LogicalResult MLIRGenImpl::mlirGenForLoop(ada_node &loopNode,
   auto [lowNode, highNode] = *bounds;
 
   // A statically null range (`lo > hi`) provably runs zero iterations; warn.
-  // @todo Libadalang 26 evaluates enumeration 'Pos using representation
-  // codes, so this warning can report a nonempty range as null.
   if (libadalang::isStaticExpr(lowNode) && libadalang::isStaticExpr(highNode))
     if (auto staticLo = libadalang::evalExprAsInt(lowNode))
       if (auto staticHi = libadalang::evalExprAsInt(highNode))
