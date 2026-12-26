@@ -3,7 +3,7 @@
 
 -- RUN: %not %lalvm --emit=mlir %s 2>&1 | %FileCheck %s
 
--- Libadalang 26 cannot evaluate `7 mod 4` even though it is static (RM 4.9).
+-- Libadalang 27 cannot evaluate `7 mod 4` even though it is static (RM 4.9).
 
 -- CHECK: array_bound_unsupported.adb:[[#@LINE+3]]:26: error: failed to evaluate array bound
 

@@ -2,9 +2,9 @@
 -- Copyright (c) 2026 The LALVM Project
 
 -- RUN: %lalvm -O1 --emit=llvm %s | %FileCheck %s
--- XFAIL: libadalang-26
+-- XFAIL: *
 
--- Libadalang 26 evaluates modular arithmetic without applying the modulus.
+-- Libadalang 27 evaluates modular arithmetic without applying the modulus.
 -- The named number must denote 1, not 11.
 -- CHECK: ret i32 1{{$}}
 

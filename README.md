@@ -24,8 +24,8 @@ remain to be addressed before the Ada language could be fully supported.
 ### Dependencies
 
 - [LLVM](https://llvm.org/)/[MLIR](https://mlir.llvm.org/).
-- AdaCore's [Libadalang](https://github.com/AdaCore/libadalang), version 26 or
-  newer, for Ada parsing, semantic analysis and name resolution.
+- AdaCore's [Libadalang](https://github.com/AdaCore/libadalang), version 27,
+  for Ada parsing, semantic analysis and name resolution.
 - `lit` and `FileCheck` for running tests (from `llvm-23-tools`).
 - `doxygen` and `graphviz` (optional, for API documentation with call graphs).
 

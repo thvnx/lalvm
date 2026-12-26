@@ -36,11 +36,9 @@
 -- CHECK: %[[AGAIN:.*]] = ada.read %e
 -- CHECK-NEXT: ada.call @attr_pos.color.pos(%[[AGAIN]])
 
--- Executable expressions containing 'Pos must avoid Libadalang's incorrect fold.
--- CHECK: %[[STATIC:.*]] = ada.convert implicit %{{.*}} : !ada.qual<i128, @standard.universal_int_type_> to !ada.qual<i128, @standard.root_types_.root_integer>
--- CHECK-NEXT: %[[ADDEND:.*]] = ada.constant : !ada.qual<i128, @standard.root_types_.root_integer> = 1
--- CHECK-NEXT: %[[SUM:.*]] = ada.binop "+" %[[STATIC]], %[[ADDEND]]
--- CHECK-NEXT: ada.convert explicit %[[SUM]] : !ada.qual<i128, @standard.root_types_.root_integer> to !ada.qual<i32, @standard.integer>
+-- Color'Pos (Green) + 1 folds using Green's position.
+-- CHECK: %[[ADDEND:.*]] = ada.constant : !ada.qual<i32, @standard.integer> = 2{{$}}
+-- CHECK-NEXT: ada.binop "+" %{{.*}}, %[[ADDEND]]
 
 function Attr_Pos (X : Integer; B : Boolean; C : Character) return Integer is
    type Color is (Red, Green, Blue);

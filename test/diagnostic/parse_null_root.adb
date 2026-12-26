@@ -6,6 +6,6 @@
 
 -- Libadalang reports a syntax error without producing a root node.
 
--- CHECK: parse_null_root.adb:12:1: error: Expected 'package', got Termination
+-- CHECK: parse_null_root.adb:12:1: error: Expected 'private', got Termination
 
 with Config

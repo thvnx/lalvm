@@ -111,13 +111,6 @@ if(LALVM_TOOLS_ONLY)
 endif()
 
 find_package(Libadalang REQUIRED)
-# Libadalang's C API changed in 27: frontend/AST.cpp selects the right calls on
-# this macro and lit exposes it as a feature.
-if(Libadalang_VERSION MATCHES "^([0-9]+)")
-  set(LALVM_LIBADALANG_VERSION_MAJOR ${CMAKE_MATCH_1})
-else()
-  set(LALVM_LIBADALANG_VERSION_MAJOR 9999)
-endif()
 
 # Defines the installation directory variables according to the GNU standards.
 include(GNUInstallDirs)
@@ -173,8 +166,6 @@ target_link_libraries(lalvm
   MLIRLLVMCommonConversion
   MLIRSCFDialect
 )
-target_compile_definitions(lalvm PRIVATE
-  LALVM_LIBADALANG_VERSION_MAJOR=${LALVM_LIBADALANG_VERSION_MAJOR})
 
 # Keep the Libadalang directory in the installed binary's RPATH, since
 # libadalang.so is linked from outside the install tree.

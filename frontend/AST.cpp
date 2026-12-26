@@ -123,16 +123,9 @@ static bool is_hidden(ada_node *node) {
   // without field names: skip them.
   if (ada_node_is_null(node))
     return true;
-#if LALVM_LIBADALANG_VERSION_MAJOR >= 27
   // The property only succeeds on list nodes.
   ada_bool isEmptyList = 0;
   return ada_ada_list_is_empty_list(node, &isEmptyList) && isEmptyList;
-#else
-  // List kinds range from `ada_ada_node_list` to `ada_variant_list`.
-  ada_node_kind_enum nodeKind = ada_node_kind(node);
-  return nodeKind >= ada_ada_node_list && nodeKind <= ada_variant_list &&
-         ada_node_children_count(node) == 0;
-#endif
 }
 
 /// Dump `node` (its tree prefix is already printed), then its children, each
@@ -255,8 +248,6 @@ libadalang::AdaAST::AdaAST(llvm::StringRef inputFilename,
     // @todo Scenario variables (-X) are not wired yet.
     std::string projPath(projectFile);
     ada_string_array_ptr errors = nullptr;
-#if LALVM_LIBADALANG_VERSION_MAJOR >= 27
-    // Libadalang 27 loads a project from a GPR options object.
     ada_gpr_options opts = ada_gpr_options_create();
     ada_gpr_options_add_switch(opts, ADA_GPR_OPTION_P, projPath.c_str(),
                                nullptr,
@@ -266,13 +257,6 @@ libadalang::AdaAST::AdaAST(llvm::StringRef inputFilename,
     // it.
     bool loadFailed = print_exception();
     ada_gpr_options_free(opts);
-#else
-    ada_gpr_project_load(projPath.c_str(), /*scenario_vars=*/nullptr,
-                         /*target=*/nullptr, /*runtime=*/nullptr,
-                         /*config_file=*/nullptr, /*ada_only=*/1, &project,
-                         &errors);
-    bool loadFailed = print_exception();
-#endif
     if (errors) {
       for (int i = 0; i < errors->length; ++i)
         frontend::emitErrorDiag(llvm::Twine("project: ") + errors->c_ptr[i]);
@@ -285,17 +269,10 @@ libadalang::AdaAST::AdaAST(llvm::StringRef inputFilename,
 
     context = ada_allocate_analysis_context();
     abort_on_exception();
-#if LALVM_LIBADALANG_VERSION_MAJOR >= 27
-    // Libadalang 27 added the `charset` argument.
     ada_gpr_project_initialize_context(project, context, /*project=*/nullptr,
                                        /*charset=*/nullptr,
                                        /*event_handler=*/nullptr,
                                        /*with_trivia=*/1, /*tab_stop=*/8);
-#else
-    ada_gpr_project_initialize_context(project, context, /*project=*/nullptr,
-                                       /*event_handler=*/nullptr,
-                                       /*with_trivia=*/1, /*tab_stop=*/8);
-#endif
     abort_on_exception();
 
     std::string file(filename);
@@ -452,23 +429,6 @@ bool libadalang::isStaticExpr(ada_node &expr) {
          isStatic;
 }
 
-bool libadalang::containsAttribute(ada_node &expr,
-                                   llvm::ArrayRef<llvm::StringRef> names) {
-  if (ada_node_kind(&expr) == ada_attribute_ref) {
-    ada_node attribute{};
-    if (ada_attribute_ref_f_attribute(&expr, &attribute) &&
-        llvm::is_contained(names, getName(&attribute)))
-      return true;
-  }
-  for (unsigned i = 0, count = ada_node_children_count(&expr); i < count; ++i) {
-    ada_node child{};
-    if (ada_node_child(&expr, i, &child) && !ada_node_is_null(&child) &&
-        containsAttribute(child, names))
-      return true;
-  }
-  return false;
-}
-
 std::optional<llvm::APSInt> libadalang::evalExprAsInt(ada_node &expr) {
   ada_big_integer bigint;
   if (!ada_expr_p_eval_as_int(&expr, &bigint))
@@ -589,17 +549,9 @@ bool libadalang::isRealTypeDecl(ada_node &typeDecl) {
 
 bool libadalang::isNumericTypeDecl(ada_node &typeDecl) {
   ada_bool result = false;
-#if LALVM_LIBADALANG_VERSION_MAJOR >= 27
   return ada_base_type_decl_p_is_numeric_type(&typeDecl, &kNullOrigin,
                                               &result) &&
          result;
-#else
-  // `p_is_numeric_type` appeared in Libadalang 27 as "integer or real type".
-  if (ada_base_type_decl_p_is_int_type(&typeDecl, &kNullOrigin, &result) &&
-      result)
-    return true;
-  return isRealTypeDecl(typeDecl);
-#endif
 }
 
 bool libadalang::isPredefinedCharacterType(ada_node &typeDecl) {
