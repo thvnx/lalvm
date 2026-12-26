@@ -188,12 +188,14 @@ emitConstraintRaise(mlir::ConversionPatternRewriter &rewriter,
 template <typename OvfOpTy>
 static mlir::FailureOr<mlir::Value>
 emitOverflowChecked(mlir::ConversionPatternRewriter &rewriter,
-                    mlir::Location loc, mlir::ModuleOp module, mlir::Value lhs,
-                    mlir::Value rhs) {
+                    mlir::Location resultLoc, mlir::ModuleOp module,
+                    mlir::Value lhs, mlir::Value rhs) {
+  // Only the arithmetic result represents the named Ada object.
+  mlir::Location loc = ada::unnamedLoc(resultLoc);
   auto st = LLVM::LLVMStructType::getLiteral(
       rewriter.getContext(), {lhs.getType(), rewriter.getI1Type()});
   mlir::Value wo = OvfOpTy::create(rewriter, loc, st, lhs, rhs);
-  mlir::Value res = extractField(rewriter, loc, wo, 0);
+  mlir::Value res = extractField(rewriter, resultLoc, wo, 0);
   mlir::Value ovf = extractField(rewriter, loc, wo, 1);
   if (mlir::failed(emitConstraintRaise(rewriter, loc, module, ovf,
                                        "__lalvm_rcheck_CE_Overflow_Check")))
@@ -983,7 +985,7 @@ struct UnOpLowering : public OpConversionPattern<ada::UnOp> {
       // checked (overflow), `arith.subi` otherwise. `arith.negf` for float.
       if (hasOverflowCheck(op) && !evalConstInt(op.getResult())) {
         auto module = op->getParentOfType<mlir::ModuleOp>();
-        mlir::Value zero = constInt(rewriter, loc, type, 0);
+        mlir::Value zero = constInt(rewriter, ada::unnamedLoc(loc), type, 0);
         mlir::FailureOr<mlir::Value> res =
             emitOverflowChecked<LLVM::SSubWithOverflowOp>(
                 rewriter, loc, module, zero, adaptor.getOperand());
